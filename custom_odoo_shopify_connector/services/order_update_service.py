@@ -137,9 +137,12 @@ class OrderUpdateService:
         if vals:
             order.write(vals)
 
-        # WP-D: shipping address is delivery metadata, safe to re-sync whenever
-        # the header itself is (never touches invoiced/paid accounting docs).
-        order_service.sync_shipping_address(order, payload, store=store or order.shopify_instance_id)
+        # WP-D: customer name + billing/shipping contacts are delivery/CRM
+        # metadata, safe to re-sync whenever the header itself is (never
+        # touches invoiced/paid accounting documents).
+        order_service.sync_customer_and_addresses(
+            order, payload, store=store or order.shopify_instance_id
+        )
 
     def _find_line_by_shopify_id(self, order, line_item_id):
         return order.order_line.filtered(
@@ -365,12 +368,12 @@ class OrderUpdateService:
             self._log(
                 store,
                 _(
-                    "Shopify order edit received for %s but line sync skipped "
-                    "(state=%s, mode=%s, strategy=%s)."
+                    "Shopify order edit for %s: header/address synced; line sync "
+                    "skipped (state=%s, mode=%s, strategy=%s)."
                 )
                 % (order.name, order.state, mode, strategy),
                 {"shopify_order_id": order.shopify_order_id, "strategy": strategy},
-                status="failed",
+                status="success",
                 order_id=order.shopify_order_id,
                 correlation_id=trace.correlation_id,
             )

@@ -536,6 +536,85 @@ class OrderService:
                 vals["tax_id"] = [(6, 0, taxes.ids)]
             self.env["sale.order.line"].create(vals)
 
+    def _address_display_name(self, address, fallback=""):
+        """Build a contact name from a Shopify address or customer payload."""
+        if not address:
+            return fallback
+        name = (address.get("name") or "").strip()
+        if name:
+            return name
+        first = (address.get("first_name") or "").strip()
+        last = (address.get("last_name") or "").strip()
+        combined = ("%s %s" % (first, last)).strip()
+        return combined or fallback
+
+    def sync_customer_and_addresses(self, order, payload, store=None):
+        """Re-sync customer name/phone plus billing & shipping contacts.
+
+        Safe on confirmed / invoiced / paid orders: only touches res.partner
+        delivery metadata and SO partner_* links — never accounting documents.
+        """
+        if not order or not order.partner_id:
+            return
+
+        customer = payload.get("customer") or {}
+        billing = payload.get("billing_address") or {}
+        shipping = payload.get("shipping_address") or {}
+        parent = order.partner_id.commercial_partner_id or order.partner_id
+
+        cust_name = self._address_display_name(
+            customer,
+            fallback=self._address_display_name(billing, fallback=parent.name or ""),
+        )
+        parent_vals = {}
+        if cust_name and parent.name != cust_name:
+            parent_vals["name"] = cust_name
+        email = (
+            (customer.get("email") or payload.get("email") or payload.get("contact_email") or "")
+            .strip()
+        )
+        if email and (parent.email or "") != email:
+            parent_vals["email"] = email
+        phone = (
+            (customer.get("phone") or payload.get("phone") or billing.get("phone") or "")
+            .strip()
+        )
+        if phone and (parent.phone or "") != phone:
+            parent_vals["phone"] = phone
+        if billing:
+            if billing.get("address1") and parent.street != billing.get("address1"):
+                parent_vals["street"] = billing.get("address1")
+            if billing.get("address2") is not None and (parent.street2 or "") != (
+                billing.get("address2") or ""
+            ):
+                parent_vals["street2"] = billing.get("address2") or False
+            if billing.get("city") and parent.city != billing.get("city"):
+                parent_vals["city"] = billing.get("city")
+            if billing.get("zip") is not None and (parent.zip or "") != (billing.get("zip") or ""):
+                parent_vals["zip"] = billing.get("zip") or False
+            country_id = self._get_country_id(billing.get("country_code"))
+            if country_id and parent.country_id.id != country_id:
+                parent_vals["country_id"] = country_id
+            state_id = self._get_state_id(
+                billing.get("province_code"), billing.get("country_code")
+            )
+            if state_id and parent.state_id.id != state_id:
+                parent_vals["state_id"] = state_id
+        if parent_vals:
+            parent.write(parent_vals)
+
+        if billing:
+            bill_name = self._address_display_name(
+                billing, fallback=cust_name or parent.name or _("Invoice Address")
+            )
+            partner_invoice = self._get_or_create_child_contact(
+                parent, billing, "invoice", bill_name
+            )
+            if order.partner_invoice_id != partner_invoice:
+                order.write({"partner_invoice_id": partner_invoice.id})
+
+        self.sync_shipping_address(order, payload, store=store)
+
     def sync_shipping_address(self, order, payload, store=None):
         """WP-D: create/update the delivery child contact from a Shopify
         ``shipping_address`` payload and point the sale order (and any open
@@ -545,7 +624,9 @@ class OrderService:
             return order.partner_shipping_id
 
         parent = order.partner_id.commercial_partner_id or order.partner_id
-        default_name = parent.name or _("Shipping Address")
+        default_name = self._address_display_name(
+            shipping, fallback=parent.name or _("Shipping Address")
+        )
         partner_shipping = self._get_or_create_child_contact(
             parent, shipping, "delivery", default_name
         )
@@ -740,14 +821,17 @@ class OrderService:
 
     def _get_or_create_child_contact(self, parent, address, contact_type, default_name):
         Partner = self.env["res.partner"]
+        display_name = self._address_display_name(address, fallback=default_name) or default_name
+        phone = (address.get("phone") or "").strip() or False
         vals = {
             "parent_id": parent.id,
             "type": contact_type,
-            "name": default_name,
+            "name": display_name,
             "street": address.get("address1"),
             "street2": address.get("address2"),
             "city": address.get("city"),
             "zip": address.get("zip"),
+            "phone": phone,
             "country_id": self._get_country_id(address.get("country_code")),
             "state_id": self._get_state_id(
                 address.get("province_code"), address.get("country_code")
