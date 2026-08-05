@@ -346,17 +346,27 @@ class RefundSyncService:
         return True
 
     def sync_refund_from_order_payload(self, store, order, payload):
-        """Handle partially_refunded / refunded on fulfilled order import."""
-        financial_status = (payload.get("financial_status") or "").lower()
-        if financial_status not in ("refunded", "partially_refunded"):
-            return self.env["account.move"]
+        """Handle refunds embedded on an order payload (import / poll / backfill).
 
+        Prefer Shopify ``refunds`` array when present. Also run when
+        financial_status is refunded/partially_refunded. COD / restock-only
+        returns can leave financial_status as pending while still including
+        refund line items — those must still create credit notes once an
+        invoice exists.
+        """
+        financial_status = (payload.get("financial_status") or "").lower()
         refunds = payload.get("refunds") or []
         credits = self.env["account.move"]
+
         if refunds:
             for refund in refunds:
                 credits |= self.sync_refund_from_webhook(store, order, refund)
-        elif financial_status == "refunded":
+            return credits
+
+        if financial_status not in ("refunded", "partially_refunded"):
+            return credits
+
+        if financial_status == "refunded":
             invoice = self._find_posted_invoice(order)
             if invoice:
                 credits = self._create_full_reversal(store, order, invoice, {})

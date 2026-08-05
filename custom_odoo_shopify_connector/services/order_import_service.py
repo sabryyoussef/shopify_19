@@ -43,14 +43,14 @@ class OrderImportService:
         """Extract the payment gateway identifier from the Shopify payload."""
         gateway = payload.get("gateway")
         if gateway:
-            return gateway
+            return str(gateway).strip() or False
 
         payment_gateway_names = payload.get("payment_gateway_names")
         # Shopify can send this either as a list or as a string
         if isinstance(payment_gateway_names, list) and payment_gateway_names:
-            return payment_gateway_names[0]
+            return str(payment_gateway_names[0]).strip() or False
         if isinstance(payment_gateway_names, str) and payment_gateway_names:
-            return payment_gateway_names
+            return payment_gateway_names.strip() or False
         return False
 
     def _get_any_valid_workflow(self):
@@ -483,13 +483,8 @@ class OrderImportService:
                     "workflow_id_missing": False,
                 }
 
-            gateway_rec = Gateway.search(
-                [
-                    ("instance_id", "=", store.id),
-                    ("active", "=", True),
-                    ("payment_code", "=ilike", gateway_code),
-                ],
-                limit=1,
+            gateway_rec = self._resolve_gateway_record(
+                store, {"payment_gateway_names": [gateway_code]}
             )
             if not gateway_rec:
                 return False, {
@@ -840,17 +835,71 @@ class OrderImportService:
     # P5/P6 — gateway + financial-status decisioning
     # ------------------------------------------------------------------
     def _resolve_gateway_record(self, store, payload):
+        """Match Shopify gateway name to configured shopify.payment.gateway.
+
+        Shopify often sends display names (e.g. "Paymob Accept Card",
+        "Cash on Delivery (COD)") while Odoo stores shorter payment_code
+        values ("Paymob", "cash_on_delivery"). Try exact match first, then
+        containment / token overlap so config drift does not block invoicing.
+        """
+        Gateway = self.env["shopify.payment.gateway"]
         gateway_name = self._extract_gateway_name(payload)
         if not (store and gateway_name):
-            return self.env["shopify.payment.gateway"].browse()
-        return self.env["shopify.payment.gateway"].search(
+            return Gateway.browse()
+
+        needle = gateway_name.strip()
+        exact = Gateway.search(
             [
                 ("instance_id", "=", store.id),
                 ("active", "=", True),
-                ("payment_code", "=ilike", gateway_name.strip()),
+                ("payment_code", "=ilike", needle),
             ],
             limit=1,
         )
+        if exact:
+            return exact
+
+        candidates = Gateway.search(
+            [("instance_id", "=", store.id), ("active", "=", True)]
+        )
+        needle_l = needle.lower()
+        needle_tokens = {
+            t
+            for t in (
+                needle_l.replace("(", " ")
+                .replace(")", " ")
+                .replace("-", " ")
+                .replace("_", " ")
+                .split()
+            )
+            if t and t not in {"on", "the", "a", "an", "and", "of"}
+        }
+
+        best = Gateway.browse()
+        best_score = 0
+        for gw in candidates:
+            code = (gw.payment_code or "").strip()
+            if not code:
+                continue
+            code_l = code.lower()
+            score = 0
+            if code_l == needle_l:
+                score = 100
+            elif code_l in needle_l or needle_l in code_l:
+                score = 80
+            else:
+                code_tokens = {
+                    t
+                    for t in code_l.replace("-", " ").replace("_", " ").split()
+                    if t
+                }
+                overlap = needle_tokens & code_tokens
+                if overlap:
+                    score = 40 + 10 * len(overlap)
+            if score > best_score:
+                best_score = score
+                best = gw
+        return best if best_score >= 40 else Gateway.browse()
 
     @staticmethod
     def _gateway_category(gateway, gateway_name):
@@ -1361,6 +1410,13 @@ class OrderImportService:
                         )
                     )
                     payments = register_wizard._create_payments()
+                    # Odoo 19 bank journals leave payments in in_process until validated.
+                    to_validate = payments.filtered(lambda p: p.state in ("draft", "in_process"))
+                    if to_validate:
+                        if hasattr(to_validate, "action_validate"):
+                            to_validate.action_validate()
+                        elif hasattr(to_validate, "action_post"):
+                            to_validate.action_post()
                 except Exception:
                     payment_vals = {
                         "payment_type": "inbound",
