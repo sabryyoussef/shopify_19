@@ -204,31 +204,22 @@ class ShopifyStockImportQueueLine(models.Model):
             company = store.company_id
             shopify_available = float(self.shopify_available_qty or 0.0)
 
-            quant = Quant.search(
+            quants = Quant.search(
                 [
                     ("product_id", "=", product.id),
                     ("location_id", "=", location.id),
                     ("company_id", "=", company.id),
-                ],
-                limit=1,
+                ]
             )
             # Target on-hand so Odoo free qty ~= Shopify available:
-            # free = onhand - reserved  => onhand = available + reserved
-            reserved = float(quant.reserved_quantity) if quant else 0.0
+            # free ≈ onhand - reserved => onhand = available + reserved
+            reserved = sum(float(q.reserved_quantity or 0.0) for q in quants)
+            current = sum(float(q.quantity or 0.0) for q in quants)
             target_qty = shopify_available + reserved
-            # Odoo inventory adjustment API (non-destructive vs raw SQL).
-            if not quant:
-                quant = Quant.create(
-                    {
-                        "product_id": product.id,
-                        "location_id": location.id,
-                        "company_id": company.id,
-                        "inventory_quantity": target_qty,
-                    }
-                )
-            else:
-                quant.inventory_quantity = target_qty
-            quant.action_apply_inventory()
+            delta = target_qty - current
+            # Prefer atomic quantity update to avoid duplicate quants at same location.
+            if abs(delta) > 1e-6:
+                Quant._update_available_quantity(product, location, delta)
 
             self.state = "done"
             self.message = _(

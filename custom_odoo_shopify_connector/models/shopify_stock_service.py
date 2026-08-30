@@ -52,20 +52,31 @@ class ShopifyStockService(models.AbstractModel):
         if location:
             # Use with_context to limit quantities to the given location.
             product_ctx = product.with_context(location=location.id)
-            qty_available = product_ctx.qty_available
-            reserved = getattr(product_ctx, "reserved_quantity", 0.0)
-            outgoing = getattr(product_ctx, "outgoing_qty", 0.0)
-            incoming = getattr(product_ctx, "incoming_qty", 0.0)
         else:
-            qty_available = product.qty_available
-            reserved = getattr(product, "reserved_quantity", 0.0)
-            outgoing = getattr(product, "outgoing_qty", 0.0)
-            incoming = getattr(product, "incoming_qty", 0.0)
+            product_ctx = product
+
+        qty_available = float(product_ctx.qty_available or 0.0)
+        outgoing = float(getattr(product_ctx, "outgoing_qty", 0.0) or 0.0)
+        incoming = float(getattr(product_ctx, "incoming_qty", 0.0) or 0.0)
 
         if stock_type == "forecast_qty":
             return qty_available - outgoing + incoming
-        # default: free to use
-        return qty_available - reserved
+
+        # Prefer Odoo's free_qty (on-hand minus reserved). product.reserved_quantity
+        # is not a real field on product.product, so qty_available - reserved was wrong.
+        if "free_qty" in product_ctx._fields:
+            return max(float(product_ctx.free_qty or 0.0), 0.0)
+
+        reserved = 0.0
+        Quant = product.env["stock.quant"].sudo()
+        domain = [("product_id", "=", product.id)]
+        if location:
+            domain.append(("location_id", "child_of", location.id))
+        else:
+            domain.append(("location_id.usage", "=", "internal"))
+        for q in Quant.search(domain):
+            reserved += float(q.reserved_quantity or 0.0)
+        return max(qty_available - reserved, 0.0)
 
     @api.model
     def _apply_product_stock_rule(self, product, base_qty):

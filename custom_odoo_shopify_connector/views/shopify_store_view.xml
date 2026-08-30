@@ -68,6 +68,12 @@
                                     <field name="use_odoo_description_on_export"/>
                                     <field name="shopify_pricelist_id"/>
                                 </group>
+                                <group string="Product Sync">
+                                    <field name="last_product_sync_at" readonly="1"/>
+                                    <field name="product_sync_overlap_minutes"/>
+                                    <field name="product_claim_ttl_minutes"/>
+                                    <field name="product_max_retries"/>
+                                </group>
                             </group>
                         </page>
                         <page string="Orders">
@@ -77,11 +83,6 @@
                                     <field name="import_order_status"/>
                                     <field name="order_import_start_date"/>
                                     <field name="poll_overlap_minutes"/>
-                            <field name="last_product_sync_at" readonly="1"/>
-                            <field name="product_sync_overlap_minutes"/>
-                            <field name="product_claim_ttl_minutes"/>
-                            <field name="product_max_retries"/>
-
                                     <field name="last_order_import_time" readonly="1"/>
                                     <field name="last_order_update_time" readonly="1"/>
                                     <field name="delivery_product_id"/>
