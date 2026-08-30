@@ -36,7 +36,9 @@ class ShopifyStockService(models.AbstractModel):
         result = {}
         for row in data:
             pid = row["product_id"][0]
-            result[pid] = row["write_date_max"]
+            # Odoo aggregate key varies by version (write_date_max vs write_date).
+            val = row.get("write_date_max", row.get("write_date"))
+            result[pid] = val
         return result
 
     @api.model
