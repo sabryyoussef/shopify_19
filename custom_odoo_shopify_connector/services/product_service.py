@@ -111,13 +111,24 @@ class ProductService:
         if not template or not store:
             return template
         ProductMap = self.env["shopify.product.map"]
+        # Prefer canonical owner; never attach a different Shopify product to a
+        # template that already has a canonical map for another Shopify product.
         owner = ProductMap.search(
             [
                 ("store_id", "=", store.id),
                 ("product_tmpl_id", "=", template.id),
+                ("is_canonical", "=", True),
             ],
             limit=1,
         )
+        if not owner:
+            owner = ProductMap.search(
+                [
+                    ("store_id", "=", store.id),
+                    ("product_tmpl_id", "=", template.id),
+                ],
+                limit=1,
+            )
         if owner and str(shopify_product_id or "") != str(owner.shopify_product_id or ""):
             return self.env["product.template"]
         return template
@@ -558,12 +569,23 @@ class ProductService:
 
     def _ensure_product_map(self, ProductMap, store, shopify_product_id, template, product_map):
         if product_map:
-            return
-        ProductMap.create(
+            return product_map
+        # New maps are canonical only when the template has no canonical owner yet.
+        existing_canonical = ProductMap.search(
+            [
+                ("store_id", "=", store.id),
+                ("product_tmpl_id", "=", template.id),
+                ("is_canonical", "=", True),
+            ],
+            limit=1,
+        )
+        is_canonical = not bool(existing_canonical)
+        return ProductMap.create(
             {
                 "store_id": store.id,
                 "shopify_product_id": str(shopify_product_id),
                 "product_tmpl_id": template.id,
+                "is_canonical": is_canonical,
             }
         )
 
@@ -1566,6 +1588,20 @@ class ProductService:
             limit=1,
         )
 
+        # Phase 3: non-canonical historical/twin maps must never overwrite template state.
+        if product_map and not product_map.is_canonical:
+            _logger.info(
+                "Shopify product import skipped (non-canonical map) | product_id=%s template_id=%s",
+                shopify_product_id,
+                product_map.product_tmpl_id.id,
+            )
+            return {
+                "product_template_id": product_map.product_tmpl_id.id,
+                "image_import_state": "skipped",
+                "image_import_message": "Skipped non-canonical Shopify product mapping.",
+                "skipped_non_canonical": True,
+            }
+
         template = self._find_or_create_template(title, product_map)
         first_sku = ""
         if variants and isinstance(variants[0], dict):
@@ -1627,6 +1663,26 @@ class ProductService:
                     )
             template_vals = filtered_vals
         template = self._upsert_template(template, template_vals)
+
+        # Refuse to mutate a template owned by a different canonical Shopify product.
+        if template:
+            canonical_owner = ProductMap.get_canonical_for_template(store, template)
+            if (
+                canonical_owner
+                and str(canonical_owner.shopify_product_id) != str(shopify_product_id)
+            ):
+                _logger.warning(
+                    "Shopify product import refused: template %s canonical owner is %s, not %s",
+                    template.id,
+                    canonical_owner.shopify_product_id,
+                    shopify_product_id,
+                )
+                return {
+                    "product_template_id": template.id,
+                    "image_import_state": "skipped",
+                    "image_import_message": "Refused write: template owned by another canonical Shopify product.",
+                    "skipped_non_canonical": True,
+                }
 
         image_import_state, image_import_message = self._sync_template_main_image(
             template, store, shopify_product_id, images, variants
