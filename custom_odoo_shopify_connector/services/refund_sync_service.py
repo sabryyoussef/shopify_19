@@ -39,6 +39,25 @@ class RefundSyncService:
             self.env["account.move"].search_count([("shopify_refund_id", "=", refund_id)])
         )
 
+    def _refund_terminal_ids(self, order):
+        import json
+        raw = order.shopify_refund_terminal_ids or "[]"
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _mark_refund_terminal(self, order, refund_id):
+        import json
+        ids = self._refund_terminal_ids(order)
+        rid = str(refund_id)
+        if rid in ids:
+            return False
+        ids.append(rid)
+        order.write({"shopify_refund_terminal_ids": json.dumps(ids)})
+        return True
+
     def _map_refund_lines(self, order, refund_line_items):
         """Return list of dicts: sale_line, qty, amount."""
         mapped = []
@@ -218,13 +237,21 @@ class RefundSyncService:
 
         invoice = self._find_posted_invoice(order)
         if not invoice:
-            self._log(
-                store,
-                _("Refund webhook skipped: no posted invoice for order %s.") % order.name,
-                refund_payload,
-                status="failed",
-                order_id=order.shopify_order_id,
-            )
+            # Expected when SO never reached posted invoice (e.g. stock gate /
+            # cancel-before-invoice). Terminal-skip: audit once, suppress retries.
+            first = self._mark_refund_terminal(order, refund_id)
+            if first:
+                self._log(
+                    store,
+                    _(
+                        "TERMINAL: Refund webhook skipped: no posted invoice for "
+                        "order %s (refund_id=%s). No accounting document to reverse."
+                    )
+                    % (order.name, refund_id),
+                    refund_payload,
+                    status="skipped",
+                    order_id=order.shopify_order_id,
+                )
             return self.env["account.move"]
 
         mode = store.refund_sync_mode or "line_level"

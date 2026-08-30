@@ -196,6 +196,32 @@ class SaleOrder(models.Model):
         index=True,
         help="Comma-separated order tags synced from Shopify.",
     )
+
+    # Phase 6: terminal/idempotent accounting-edit decisions
+    shopify_edit_terminal_key = fields.Char(
+        string="Shopify Edit Terminal Key",
+        index=True,
+        copy=False,
+        help="Idempotency key for a terminal post-invoice/paid edit decision.",
+    )
+    shopify_edit_terminal_strategy = fields.Char(
+        string="Shopify Edit Terminal Strategy",
+        copy=False,
+    )
+    shopify_edit_terminal_reason = fields.Text(
+        string="Shopify Edit Terminal Reason",
+        copy=False,
+    )
+    shopify_edit_terminal_at = fields.Datetime(
+        string="Shopify Edit Terminal At",
+        copy=False,
+    )
+    shopify_refund_terminal_ids = fields.Text(
+        string="Shopify Refund Terminal IDs",
+        copy=False,
+        help="JSON list of Shopify refund IDs terminal-skipped (no posted invoice).",
+    )
+
     shopify_sync_log_count = fields.Integer(
         compute="_compute_shopify_timeline_counts",
     )

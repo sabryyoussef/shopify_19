@@ -69,6 +69,30 @@ class OrderUpdateService:
             return STRATEGY_BLOCKED_MODE
         return STRATEGY_BLOCKED_STATE
 
+    def _terminal_edit_key(self, payload, strategy):
+        updated = str((payload or {}).get("updated_at") or "")
+        return "%s|%s" % (updated, strategy)
+
+    def _record_terminal_edit(self, order, store, payload, strategy, reason):
+        """Record first terminal accounting-edit decision; suppress identical retries.
+
+        Returns True if this is the first time this key is recorded (emit audit log).
+        """
+        from odoo import fields
+
+        key = self._terminal_edit_key(payload, strategy)
+        if order.shopify_edit_terminal_key == key:
+            return False
+        order.write(
+            {
+                "shopify_edit_terminal_key": key,
+                "shopify_edit_terminal_strategy": strategy,
+                "shopify_edit_terminal_reason": reason,
+                "shopify_edit_terminal_at": fields.Datetime.now(),
+            }
+        )
+        return True
+
     def _log(self, store, message, payload, status="success", order_id=False, correlation_id=None):
         self.env["shopify.sync.log.mixin"].create_log(
             store=store,
@@ -321,47 +345,71 @@ class OrderUpdateService:
                     msg="adjustments applied (credit note flow)",
                 )
             else:
-                # Detect + log + block. Never modify the posted invoice directly
-                # while the adjustment flow is not enabled for this store.
-                self._log(
-                    store,
-                    _(
-                        "Shopify edit for %s has a POSTED invoice; direct line "
-                        "modification blocked. Adjustment/credit-note required "
-                        "(enable order_edit_sync_mode=with_adjustments to automate)."
+                # Terminal block: never modify posted invoice. Log once per
+                # Shopify updated_at; suppress identical webhook/poll retries.
+                reason = _(
+                    "Shopify edit for %s has a POSTED invoice; direct line "
+                    "modification blocked. Adjustment/credit-note required "
+                    "(enable order_edit_sync_mode=with_adjustments to automate)."
+                ) % order.name
+                first = self._record_terminal_edit(order, store, payload, strategy, reason)
+                if first:
+                    posted = self._posted_invoices(order)[:1]
+                    self._log(
+                        store,
+                        "TERMINAL: " + reason,
+                        {
+                            "shopify_order_id": order.shopify_order_id,
+                            "strategy": strategy,
+                            "updated_at": (payload or {}).get("updated_at"),
+                            "invoice": posted.name if posted else False,
+                            "invoice_state": posted.state if posted else False,
+                            "payment_state": posted.payment_state if posted else False,
+                            "action_required": "manual_credit_note_or_with_adjustments",
+                        },
+                        status="skipped",
+                        order_id=order.shopify_order_id,
+                        correlation_id=trace.correlation_id,
                     )
-                    % order.name,
-                    {"shopify_order_id": order.shopify_order_id, "strategy": strategy},
-                    status="failed",
-                    order_id=order.shopify_order_id,
-                    correlation_id=trace.correlation_id,
-                )
                 trace.step(
                     llog.STEP_SO_UPDATED,
                     so=order.name,
                     status="blocked",
-                    msg="posted invoice: adjustment required, direct edit blocked",
+                    msg="posted invoice: terminal%s"
+                    % ("" if first else " (suppressed retry)"),
                 )
         elif strategy == STRATEGY_REFUND_REQUIRED:
-            # Never alter paid accounting documents.
-            self._log(
-                store,
-                _(
-                    "Shopify edit for %s has PAID accounting documents; direct "
-                    "modification blocked. Use credit note / refund / additional "
-                    "invoice per the accounting-safe flow."
+            # Terminal block: never alter paid accounting documents.
+            reason = _(
+                "Shopify edit for %s has PAID accounting documents; direct "
+                "modification blocked. Use credit note / refund / additional "
+                "invoice per the accounting-safe flow."
+            ) % order.name
+            first = self._record_terminal_edit(order, store, payload, strategy, reason)
+            if first:
+                posted = self._posted_invoices(order)[:1]
+                self._log(
+                    store,
+                    "TERMINAL: " + reason,
+                    {
+                        "shopify_order_id": order.shopify_order_id,
+                        "strategy": strategy,
+                        "updated_at": (payload or {}).get("updated_at"),
+                        "invoice": posted.name if posted else False,
+                        "invoice_state": posted.state if posted else False,
+                        "payment_state": posted.payment_state if posted else False,
+                        "action_required": "manual_credit_note_or_refund",
+                    },
+                    status="skipped",
+                    order_id=order.shopify_order_id,
+                    correlation_id=trace.correlation_id,
                 )
-                % order.name,
-                {"shopify_order_id": order.shopify_order_id, "strategy": strategy},
-                status="failed",
-                order_id=order.shopify_order_id,
-                correlation_id=trace.correlation_id,
-            )
             trace.step(
                 llog.STEP_SO_UPDATED,
                 so=order.name,
                 status="blocked",
-                msg="paid documents: refund/credit-note required, direct edit blocked",
+                msg="paid documents: terminal%s"
+                % ("" if first else " (suppressed retry)"),
             )
         else:
             # BLOCKED_MODE / BLOCKED_STATE

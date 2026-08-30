@@ -337,7 +337,8 @@ class ShopifyService(models.AbstractModel):
 
         started_at = time.perf_counter()
         try:
-            inventory_levels = api_client.get_inventory(**params)
+            get_all = getattr(api_client, "get_inventory_all", None)
+            inventory_levels = get_all(**params) if callable(get_all) else api_client.get_inventory(**params)
         except Exception as e:
             transient, status_code, error_message = classify_exception(e)
             elapsed_ms = int((time.perf_counter() - started_at) * 1000)
@@ -372,6 +373,44 @@ class ShopifyService(models.AbstractModel):
                 item_id_to_map[m.shopify_inventory_item_id] = m
 
         Line = self.env["shopify.stock.import.queue.line"]
+        ProductMap = self.env["shopify.product.map"]
+
+        # Phase 6: prefer canonical Shopify product when multiple variant maps
+        # share one Odoo product (draft/active twins).
+        def _is_canonical_mapping(mapping):
+            if not mapping or not mapping.shopify_product_id:
+                return False
+            pm = ProductMap.search(
+                [
+                    ("store_id", "=", store.id),
+                    ("shopify_product_id", "=", str(mapping.shopify_product_id)),
+                ],
+                limit=1,
+            )
+            return bool(pm and pm.is_canonical)
+
+        # Pre-resolve conflicts: product_id -> chosen inventory_item_id
+        product_chosen = {}
+        product_conflicts = set()
+        for lvl in inventory_levels:
+            inventory_item_id = str(lvl.get("inventory_item_id") or "")
+            mapping = item_id_to_map.get(inventory_item_id)
+            if not mapping or not mapping.product_id:
+                continue
+            pid = mapping.product_id.id
+            if pid not in product_chosen:
+                product_chosen[pid] = (inventory_item_id, _is_canonical_mapping(mapping))
+                continue
+            prev_item, prev_canon = product_chosen[pid]
+            cur_canon = _is_canonical_mapping(mapping)
+            if prev_canon and not cur_canon:
+                continue
+            if cur_canon and not prev_canon:
+                product_chosen[pid] = (inventory_item_id, True)
+                continue
+            # Both canonical or both non-canonical with different inv items
+            if prev_item != inventory_item_id:
+                product_conflicts.add(pid)
 
         for lvl in inventory_levels:
             inventory_item_id = str(lvl.get("inventory_item_id") or "")
@@ -384,7 +423,7 @@ class ShopifyService(models.AbstractModel):
                     _("No product mapping for inventory item %s; skipped.")
                     % inventory_item_id,
                     payload=json.dumps(lvl),
-                    status="failed",
+                    status="skipped",
                     operation="inventory",
                     queue_id=queue.id,
                     shopify_id=inventory_item_id,
@@ -393,8 +432,28 @@ class ShopifyService(models.AbstractModel):
                 continue
 
             product = mapping.product_id
+            if product.id in product_conflicts:
+                self._log(
+                    store,
+                    _(
+                        "MAPPING_ERROR: Odoo product %s has multiple Shopify inventory "
+                        "items; skipped inventory write for item %s."
+                    )
+                    % (product.display_name, inventory_item_id),
+                    payload=json.dumps(lvl),
+                    status="skipped",
+                    operation="inventory",
+                    queue_id=queue.id,
+                    shopify_id=inventory_item_id,
+                    error_type="mapping_conflict",
+                )
+                continue
+            chosen = product_chosen.get(product.id)
+            if chosen and chosen[0] != inventory_item_id:
+                # Non-canonical twin inventory item for same Odoo product.
+                continue
+
             # Lot/serial products will be skipped later per line
-            # Compute current Odoo stock in main warehouse location
             location = store.default_unshipped_order_warehouse_id.lot_stock_id or self.env.ref(
                 "stock.stock_location_stock"
             )

@@ -61,14 +61,19 @@ class ShopifyStockImportQueue(models.Model):
         return super().create(vals_list)
 
     def _process_queue(self, auto_apply_inventory_adjustment=True, batch_size=100):
-        """Process inventory import lines in batches."""
+        """Process inventory import lines in batches until drained."""
         for queue in self:
             queue.status = "processing"
-            pending_lines = queue.line_ids.filtered(
-                lambda l: l.state in ("pending", "retry")
-            )[:batch_size]
-            for line in pending_lines:
-                line._process_line(auto_apply_inventory_adjustment=auto_apply_inventory_adjustment)
+            while True:
+                pending_lines = queue.line_ids.filtered(
+                    lambda l: l.state in ("pending", "retry")
+                )[:batch_size]
+                if not pending_lines:
+                    break
+                for line in pending_lines:
+                    line._process_line(
+                        auto_apply_inventory_adjustment=auto_apply_inventory_adjustment
+                    )
                 queue.processed_records = len(
                     queue.line_ids.filtered(lambda l: l.state in ("done", "skipped"))
                 )
@@ -76,7 +81,8 @@ class ShopifyStockImportQueue(models.Model):
             if all(l.state in ("done", "skipped") for l in queue.line_ids):
                 queue.status = "done"
             elif any(l.state == "failed" for l in queue.line_ids):
-                queue.status = "failed"
+                # Still mark done-with-failures if no pending remain.
+                queue.status = "failed" if queue.line_ids.filtered(lambda l: l.state == "pending") else "done"
             else:
                 queue.status = "processing"
 
@@ -133,6 +139,20 @@ class ShopifyStockImportQueueLine(models.Model):
         product = self.product_id
         store = self.queue_id.store_id
 
+        # Services never get stock quants.
+        if product.type == "service":
+            self.state = "skipped"
+            self.message = _(
+                "Skipped product %s because it is a service."
+            ) % product.display_name
+            return
+
+        # Odoo 19: ecommerce goods may be type=consu with is_storable=False.
+        # Shopify inventory import requires storable tracking — enable it when
+        # we are intentionally initializing stock from Shopify.
+        if "is_storable" in product._fields and not product.is_storable:
+            product.sudo().write({"is_storable": True})
+
         # Lot/serial tracking: skip
         if product.tracking and product.tracking != "none":
             self.state = "skipped"
@@ -165,10 +185,24 @@ class ShopifyStockImportQueueLine(models.Model):
 
         try:
             Quant = self.env["stock.quant"].sudo()
+            # Prefer location mapped for this Shopify location / store warehouse.
             location = store.default_unshipped_order_warehouse_id.lot_stock_id or self.env.ref(
                 "stock.stock_location_stock"
             )
+            shopify_loc = self.env["shopify.location"].search(
+                [
+                    ("shopify_store_id", "=", store.id),
+                    ("shopify_location_id", "=", str(self.shopify_location_id or store.shopify_location_id or "")),
+                ],
+                limit=1,
+            )
+            if shopify_loc and shopify_loc.import_stock_warehouse_id:
+                location = shopify_loc.import_stock_warehouse_id.lot_stock_id
+            elif shopify_loc and shopify_loc.warehouse_id:
+                location = shopify_loc.warehouse_id.lot_stock_id
+
             company = store.company_id
+            target_qty = float(self.shopify_available_qty or 0.0)
 
             quant = Quant.search(
                 [
@@ -178,21 +212,24 @@ class ShopifyStockImportQueueLine(models.Model):
                 ],
                 limit=1,
             )
-            if quant:
-                quant.quantity = quant.quantity + self.difference_qty
-            else:
-                Quant.create(
+            # Odoo inventory adjustment API (non-destructive vs raw SQL).
+            if not quant:
+                quant = Quant.create(
                     {
                         "product_id": product.id,
                         "location_id": location.id,
                         "company_id": company.id,
-                        "quantity": self.difference_qty,
+                        "inventory_quantity": target_qty,
                     }
                 )
+            else:
+                quant.inventory_quantity = target_qty
+            quant.action_apply_inventory()
 
             self.state = "done"
             self.message = _(
-                "Inventory adjusted by %(diff)s units (Shopify: %(shopify)s, Odoo: %(odoo)s)."
+                "Inventory set to %(shopify)s via inventory adjustment "
+                "(was Odoo %(odoo)s, diff %(diff)s)."
             ) % {
                 "diff": self.difference_qty,
                 "shopify": self.shopify_available_qty,

@@ -99,7 +99,11 @@ class ShopifySyncLog(models.Model):
         help="Human-readable error details when status is failed.",
     )
     status = fields.Selection(
-        [("success", "Success"), ("failed", "Failed")],
+        [
+            ("success", "Success"),
+            ("failed", "Failed"),
+            ("skipped", "Skipped / Terminal"),
+        ],
         required=True,
         default="success",
     )

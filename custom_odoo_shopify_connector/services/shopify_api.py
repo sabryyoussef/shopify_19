@@ -648,9 +648,28 @@ class ShopifyAPI:
         )
 
     def get_inventory(self, **params):
-        """Fetch inventory levels from Shopify."""
+        """Fetch one page of inventory levels from Shopify."""
+        params = dict(params or {})
+        params.setdefault("limit", 250)
         res = self._request("GET", "/inventory_levels.json", params=params)
         return res.get("inventory_levels", [])
+
+    def get_inventory_all(self, **params):
+        """Fetch all inventory levels with Link/page_info pagination."""
+        params = dict(params or {})
+        params.setdefault("limit", 250)
+        all_levels = []
+        page = 0
+        max_pages = 200
+        while page < max_pages:
+            page += 1
+            batch = self.get_inventory(**params)
+            all_levels.extend(batch or [])
+            next_info = self._next_page_info(getattr(self, "last_response_headers", None) or {})
+            if not next_info or not batch:
+                break
+            params = {"limit": params.get("limit", 250), "page_info": next_info}
+        return all_levels
 
     # =========================================================
     # IMAGES (FIXED - URL BASED)
