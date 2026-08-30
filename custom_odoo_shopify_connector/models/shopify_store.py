@@ -243,6 +243,37 @@ class ShopifyStore(models.Model):
         "Recommended 5-10 minutes.",
     )
 
+    # Phase 4: product sync incremental cursor + claim controls
+    last_product_sync_at = fields.Datetime(
+        string="Last Product Sync Time",
+        help="Checkpoint: Shopify updated_at watermark of the last successful "
+        "incremental product sync. Advanced only after the batch completes.",
+    )
+    product_sync_overlap_minutes = fields.Integer(
+        string="Product Sync Overlap (minutes)",
+        default=10,
+        help="Overlap subtracted from last_product_sync_at when building "
+        "updated_at_min for incremental product sync.",
+    )
+    product_claim_ttl_minutes = fields.Integer(
+        string="Product Claim TTL (minutes)",
+        default=20,
+        help="A product queue line left in processing without a fresh heartbeat "
+        "beyond this TTL is treated as a stale/orphaned claim.",
+    )
+    product_max_retries = fields.Integer(
+        string="Product Queue Max Retries",
+        default=5,
+        help="Maximum automatic retries for a failed/stale product queue line.",
+    )
+
+    def action_shopify_full_product_reconciliation(self):
+        """Manual FULL product reconciliation (all products/variants)."""
+        Sync = self.env["shopify.product.sync"]
+        for store in self:
+            Sync.sync_products_full(store)
+        return True
+
     def _resolve_import_order_salesperson_user(self):
         """Pick the user to assign as salesperson on imported Shopify orders."""
         self.ensure_one()

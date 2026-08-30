@@ -425,11 +425,52 @@ class ShopifyAPI:
     # =========================================================
     # PRODUCTS
     # =========================================================
+    @staticmethod
+    def _next_page_info(headers):
+        """Extract page_info cursor for rel="next" from Shopify Link header."""
+        link = (headers or {}).get("Link") or (headers or {}).get("link")
+        if not link:
+            return None
+        for part in link.split(","):
+            part = part.strip()
+            if 'rel="next"' not in part:
+                continue
+            url_part = part.split(";")[0].strip()
+            if url_part.startswith("<") and url_part.endswith(">"):
+                url_part = url_part[1:-1]
+            # page_info=<cursor>
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(url_part).query)
+            vals = qs.get("page_info") or []
+            return vals[0] if vals else None
+        return None
+
     def get_products(self, **params):
-        """Fetch products from Shopify."""
+        """Fetch one page of products from Shopify."""
         params.setdefault("limit", 250)
         res = self._request("GET", "/products.json", params=params)
         return res.get("products", [])
+
+    def get_products_all(self, **params):
+        """Fetch all products with Link/page_info pagination.
+
+        When following page_info, Shopify forbids combining other filters on
+        subsequent pages; only limit + page_info are sent.
+        """
+        params = dict(params or {})
+        params.setdefault("limit", 250)
+        all_products = []
+        page = 0
+        max_pages = 200
+        while page < max_pages:
+            page += 1
+            batch = self.get_products(**params)
+            all_products.extend(batch or [])
+            next_info = self._next_page_info(getattr(self, "last_response_headers", None) or {})
+            if not next_info or not batch:
+                break
+            params = {"limit": params.get("limit", 250), "page_info": next_info}
+        return all_products
 
     def get_product_by_id(self, product_id):
         """Fetch a single product by Shopify ID."""

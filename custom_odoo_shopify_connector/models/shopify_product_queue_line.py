@@ -1,4 +1,4 @@
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class ShopifyProductQueueLine(models.Model):
@@ -13,7 +13,13 @@ class ShopifyProductQueueLine(models.Model):
         ondelete="cascade",
         index=True,
     )
-    shopify_product_id = fields.Char(string="Product Data ID", required=True)
+    store_id = fields.Many2one(
+        related="queue_id.store_id",
+        store=True,
+        index=True,
+        readonly=True,
+    )
+    shopify_product_id = fields.Char(string="Product Data ID", required=True, index=True)
     shopify_sku = fields.Char(string="Shopify SKU")
     title = fields.Char(string="Product")
     price = fields.Float(string="Price")
@@ -40,3 +46,15 @@ class ShopifyProductQueueLine(models.Model):
         index=True,
     )
     message = fields.Text(string="Message")
+    # Phase 4 claim / retry metadata
+    claimed_at = fields.Datetime(index=True)
+    claimed_by = fields.Char(index=True)
+    heartbeat_at = fields.Datetime(index=True)
+    retry_count = fields.Integer(default=0)
+    max_retries = fields.Integer(default=5)
+    last_error = fields.Text()
+    next_retry_at = fields.Datetime(index=True)
+
+    @api.model
+    def _open_states(self):
+        return ("pending", "processing")

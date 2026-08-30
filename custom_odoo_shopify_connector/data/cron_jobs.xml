@@ -23,7 +23,7 @@
         <field name="active">True</field>
     </record>
 
-    <!-- Sync Shopify Products every 30 minutes -->
+    <!-- Sync Shopify Products every 30 minutes (INCREMENTAL; use store action for FULL) -->
     <record id="ir_cron_shopify_sync_products" model="ir.cron">
         <field name="name">Sync Shopify Products</field>
         <field name="model_id" ref="model_shopify_product_sync"/>
