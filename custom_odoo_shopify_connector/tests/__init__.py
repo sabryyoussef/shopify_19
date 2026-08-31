@@ -27,3 +27,5 @@ from . import test_wp_ab_payment_update_stock_gate
 from . import test_wp_cdefghj
 from . import test_wp_i_archive_reopen
 from . import test_phase4_product_queue
+from . import test_shopify_store_form_ui
+from . import test_phase8d_stock_skip

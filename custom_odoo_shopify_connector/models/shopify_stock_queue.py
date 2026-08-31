@@ -98,6 +98,26 @@ class ShopifyStockQueue(models.Model):
                 ) or _("New")
         return super().create(vals_list)
 
+
+    @staticmethod
+    def _should_skip_unchanged_export(mapping, final_qty_int, last_movement_date):
+        """Skip Shopify write when last synced qty still matches.
+
+        Phase 8D: an empty last_movement_date must NOT force a rewrite when
+        mapping.last_synced_qty already equals the proposed quantity.
+        """
+        if mapping.last_synced_qty is False or mapping.last_synced_qty is None:
+            return False
+        if int(mapping.last_synced_qty) != int(final_qty_int):
+            return False
+        if not mapping.last_synced_at:
+            return False
+        if not last_movement_date:
+            return True
+        move_dt = fields.Datetime.to_datetime(last_movement_date)
+        synced_dt = fields.Datetime.to_datetime(mapping.last_synced_at)
+        return move_dt <= synced_dt
+
     def _process_queue(self, limit=100):
         """Process pending lines in batches."""
         Inventory = InventoryService(self.env)
@@ -160,12 +180,8 @@ class ShopifyStockQueue(models.Model):
                         )
                         continue
 
-                    if (
-                        mapping.last_synced_qty is not False
-                        and mapping.last_synced_qty == final_qty_int
-                        and mapping.last_synced_at
-                        and line.last_movement_date
-                        and line.last_movement_date <= mapping.last_synced_at
+                    if self._should_skip_unchanged_export(
+                        mapping, final_qty_int, line.last_movement_date
                     ):
                         line.state = "done"
                         line.exported_quantity = final_qty_int
