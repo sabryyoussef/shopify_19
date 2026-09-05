@@ -14,3 +14,4 @@ from . import public_category_collection_service
 from . import discount_flags
 from . import discount_normalizer
 from . import discount_metadata_service
+from . import discount_order_payload

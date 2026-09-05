@@ -56,6 +56,9 @@ from odoo.addons.custom_odoo_shopify_connector.services.discount_normalizer impo
 from odoo.addons.custom_odoo_shopify_connector.services.discount_metadata_service import (
     DiscountMetadataService,
 )
+from odoo.addons.custom_odoo_shopify_connector.services.discount_order_payload import (
+    select_order_payload_for_sale_order,
+)
 
 ICP = env["ir.config_parameter"].sudo()
 for key in (FLAG_PHASE_A, FLAG_METADATA, FLAG_UPDATE_NORMALIZER, FLAG_BACKFILL):
@@ -78,32 +81,39 @@ report["counts"]["discounted_orders"] = len(order_ids)
 
 normalizer = DiscountNormalizer()
 meta = DiscountMetadataService(env)
-Queue = env["shopify.order.queue"].sudo()
 SaleOrder = env["sale.order"].sudo()
+report["selection_failures"] = []
 
 payload_found = 0
 for oid in order_ids:
     order = SaleOrder.browse(oid)
-    q = Queue.search(
-        [("shopify_order_id", "=", order.shopify_order_id)],
-        order="id desc",
-        limit=1,
-    )
-    payload = None
-    if q and q.payload:
-        try:
-            payload = json.loads(q.payload) if isinstance(q.payload, str) else q.payload
-        except Exception:
-            payload = None
-    if not payload:
+    selection = select_order_payload_for_sale_order(env, order)
+    if not selection.ok:
         report["missing_payload"].append(
             {
                 "so_id": order.id,
                 "name": order.name,
                 "shopify_order_id": order.shopify_order_id,
+                "reason": selection.reason,
+            }
+        )
+        report["selection_failures"].append(
+            {
+                "so_id": order.id,
+                "reason": selection.reason,
+                "candidates": [
+                    {
+                        "queue_id": c.queue_id,
+                        "job_type": c.job_type,
+                        "classification": c.classification,
+                        "rejection_reason": c.rejection_reason,
+                    }
+                    for c in selection.candidates
+                ],
             }
         )
         continue
+    payload = selection.payload
     payload_found += 1
     plan = normalizer.normalize(payload)
 
@@ -139,6 +149,7 @@ for oid in order_ids:
                 "so_id": order.id,
                 "name": order.name,
                 "shopify_order_id": order.shopify_order_id,
+                "selected_queue_id": selection.queue_id,
                 "apps": len(plan.applications),
                 "allocs": len(plan.allocations),
                 "codes": plan.codes,
@@ -146,6 +157,7 @@ for oid in order_ids:
                 "shipping_discount": plan.shipping_discount_amount,
                 "fallback": plan.used_order_level_fallback,
                 "existing_apps": len(order.shopify_discount_application_ids),
+                "total_discounts": plan.order_total_discounts,
             }
         )
 
@@ -161,6 +173,7 @@ for oid in order_ids:
 report["counts"]["payload_found"] = payload_found
 report["counts"]["missing_payload"] = len(report["missing_payload"])
 report["counts"]["mismatches"] = len(report["mismatches"])
+report["counts"]["selection_failures"] = len(report["selection_failures"])
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(json.dumps(report, indent=2, default=str))
