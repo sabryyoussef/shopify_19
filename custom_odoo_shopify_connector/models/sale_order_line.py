@@ -17,6 +17,12 @@ class SaleOrderLine(models.Model):
         string="Shopify Line Discount",
         help="Total discount amount allocated to this line from Shopify.",
     )
+    shopify_discount_allocation_ids = fields.One2many(
+        "shopify.discount.allocation",
+        "order_line_id",
+        string="Shopify Discount Allocations",
+        copy=False,
+    )
     shopify_refunded_qty = fields.Float(
         string="Shopify Refunded Qty",
         default=0.0,

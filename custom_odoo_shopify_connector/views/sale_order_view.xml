@@ -107,6 +107,38 @@
                             </list>
                         </field>
                     </group>
+                    <group string="Shopify Discounts">
+                        <group>
+                            <field name="shopify_discount_source" readonly="1"/>
+                            <field name="shopify_discount_code_list" readonly="1"/>
+                            <field name="shopify_total_discounts" readonly="1"/>
+                            <field name="shopify_shipping_discount_amount" readonly="1"/>
+                            <field name="shopify_discount_unallocated" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="shopify_discount_application_ids" readonly="1">
+                        <list>
+                            <field name="application_index"/>
+                            <field name="application_type"/>
+                            <field name="code"/>
+                            <field name="title"/>
+                            <field name="value_type"/>
+                            <field name="value"/>
+                            <field name="target_type"/>
+                            <field name="allocation_method"/>
+                        </list>
+                    </field>
+                    <field name="shopify_discount_allocation_ids" readonly="1">
+                        <list>
+                            <field name="target_kind"/>
+                            <field name="shopify_line_item_id"/>
+                            <field name="shipping_line_key"/>
+                            <field name="application_index"/>
+                            <field name="amount"/>
+                            <field name="amount_presentment"/>
+                            <field name="order_line_id"/>
+                        </list>
+                    </field>
                 </page>
             </xpath>
         </field>

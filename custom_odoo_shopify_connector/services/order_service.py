@@ -1,6 +1,14 @@
+import logging
+
 from odoo import _
 from odoo.exceptions import ValidationError
 from odoo.tools import float_round
+
+from .discount_flags import codes_on_order_enabled, metadata_enabled, phase_a_enabled
+from .discount_metadata_service import DiscountMetadataService
+from .discount_normalizer import DiscountNormalizer
+
+_logger = logging.getLogger(__name__)
 
 
 class OrderService:
@@ -8,6 +16,8 @@ class OrderService:
         self.env = env
         # import_service is optional and used for tax / additional helpers
         self.import_service = import_service
+        self._discount_normalizer = DiscountNormalizer()
+        self._discount_plan = None
 
     def _find_existing_order(self, payload, store):
         SaleOrder = self.env["sale.order"]
@@ -71,9 +81,19 @@ class OrderService:
         if shopify_user_id:
             order_vals["user_id"] = shopify_user_id
 
-        discount_source = self.extract_discount_sources(payload)
-        if discount_source:
-            order_vals["shopify_discount_source"] = discount_source
+        if phase_a_enabled(self.env):
+            plan = self._ensure_discount_plan(payload)
+            if plan.source_string():
+                order_vals["shopify_discount_source"] = plan.source_string()
+            order_vals["shopify_total_discounts"] = plan.order_total_discounts
+            order_vals["shopify_shipping_discount_amount"] = plan.shipping_discount_amount
+            order_vals["shopify_discount_unallocated"] = plan.unallocated_discount
+            if codes_on_order_enabled(self.env) and plan.codes_string():
+                order_vals["shopify_discount_code_list"] = plan.codes_string()
+        else:
+            discount_source = self.extract_discount_sources(payload)
+            if discount_source:
+                order_vals["shopify_discount_source"] = discount_source
 
         # WP-G: order note (Shopify "note" -> SO Terms & Conditions / note field).
         note = payload.get("note")
@@ -252,8 +272,20 @@ class OrderService:
 
         return product
 
+    def _ensure_discount_plan(self, payload):
+        """Cache a DiscountPlan for the current payload when Phase A is enabled."""
+        if self._discount_plan is not None:
+            return self._discount_plan
+        self._discount_plan = self._discount_normalizer.normalize(payload)
+        return self._discount_plan
+
+    def reset_discount_plan(self):
+        self._discount_plan = None
+
     def _line_discount_amount(self, item):
         """Return absolute discount amount for a Shopify line item."""
+        if phase_a_enabled(self.env) and self._discount_plan is not None:
+            return self._discount_plan.amount_for_line(item)
         discount_amount = 0.0
         discount_allocations = item.get("discount_allocations") or []
         if discount_allocations:
@@ -281,6 +313,10 @@ class OrderService:
         When order total_discounts is present but lines have no allocations /
         total_discount, distribute the order discount proportionally by line total.
         """
+        if phase_a_enabled(self.env):
+            plan = self._ensure_discount_plan(payload)
+            return plan.line_items
+
         items = [dict(item or {}) for item in (payload.get("line_items") or [])]
         if not items:
             return items
@@ -324,6 +360,8 @@ class OrderService:
         return items
 
     def _compute_discount_pct(self, item, quantity, price):
+        if phase_a_enabled(self.env) and self._discount_plan is not None:
+            return self._discount_plan.discount_pct_for_line(item)
         discount_amount = self._line_discount_amount(item)
         discount_pct = 0.0
         if quantity and price and discount_amount:
@@ -337,9 +375,15 @@ class OrderService:
 
     def extract_discount_sources(self, payload):
         """
-        Classify Shopify discount applications as coupon / automatic / unknown.
-        Returns a comma-separated string for storage on sale.order.
+        Classify Shopify discount applications.
+        Legacy path (Phase A off): coupon / automatic / unknown (historical behaviour).
+        Phase A on: coupon / automatic / manual / script / unknown (manual no longer
+        collapsed into automatic).
         """
+        if phase_a_enabled(self.env):
+            plan = self._ensure_discount_plan(payload)
+            return plan.source_string()
+
         sources = set()
         apps = payload.get("discount_applications") or []
         for app in apps:
@@ -365,6 +409,20 @@ class OrderService:
             if has_line_disc or total_discounts > 0.0:
                 sources.add("unknown")
         return ",".join(sorted(sources)) if sources else False
+
+    def _persist_discount_metadata(self, order, payload):
+        """Upsert discount applications/allocations when metadata flag is on."""
+        if not (order and phase_a_enabled(self.env)):
+            return
+        plan = self._ensure_discount_plan(payload)
+        # Always refresh header money/code fields under Phase A; metadata rows
+        # only when metadata.enabled.
+        DiscountMetadataService(self.env).upsert_from_plan(
+            order, plan, money_fields=True
+        )
+        if not metadata_enabled(self.env):
+            # Still enforce anti-double-discount when Phase A runs
+            DiscountMetadataService(self.env).assert_no_loyalty_reward_lines(order)
 
     def _build_order_line_vals(self, order, item, store, product):
         quantity = float(item.get("quantity") or 0.0)
@@ -647,6 +705,8 @@ class OrderService:
         ProductProduct = self.env["product.product"]
         VariantMap = self.env["shopify.variant.map"]
 
+        self.reset_discount_plan()
+
         shopify_order_id = payload.get("id")
         existing = self._find_existing_order(payload, store)
         if existing:
@@ -706,7 +766,7 @@ class OrderService:
             self.env["sale.order.line"].create(order_line_vals)
 
         self._create_shipping_lines(order, store, payload)
-
+        self._persist_discount_metadata(order, payload)
         return order
 
     def _get_or_create_partner(self, payload, customer, billing, shipping, store):

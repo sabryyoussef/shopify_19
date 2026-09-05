@@ -9,6 +9,8 @@ from . import order_queue
 from . import sync_log
 from . import sale_order
 from . import sale_order_line
+from . import shopify_discount_application
+from . import shopify_discount_allocation
 from . import shopify_product_map
 from . import shopify_variant_map
 from . import shopify_product_queue

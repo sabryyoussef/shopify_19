@@ -1,0 +1,90 @@
+{
+  "id": 7111329611972,
+  "name": "#21841#",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_price": "588.00",
+  "subtotal_price": "518.00",
+  "total_tax": "0.00",
+  "total_discounts": "222.00",
+  "discount_codes": [
+    {
+      "code": "TS2",
+      "amount": "222.00",
+      "type": "percentage"
+    }
+  ],
+  "discount_applications": [
+    {
+      "target_type": "line_item",
+      "type": "discount_code",
+      "value": "30.0",
+      "value_type": "percentage",
+      "allocation_method": "across",
+      "target_selection": "all",
+      "code": "TS2"
+    }
+  ],
+  "payment_gateway_names": [
+    "INSTAPAY"
+  ],
+  "line_items": [
+    {
+      "id": 16803698278596,
+      "sku": "WB120",
+      "title": "Apple Watch Luxury Leather Strap",
+      "variant_title": "42mm/44mm/45mm/46mm/49mm / Jet Black",
+      "quantity": 1,
+      "price": "740.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "222.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "222.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "222.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    }
+  ],
+  "shipping_lines": [
+    {
+      "title": "Standard",
+      "price": "70.00",
+      "discounted_price": "70.00",
+      "discount_allocations": []
+    }
+  ],
+  "transactions": [
+    {
+      "kind": "sale",
+      "status": "pending",
+      "amount": "588.00",
+      "gateway": "INSTAPAY",
+      "currency": "EGP"
+    },
+    {
+      "kind": "sale",
+      "status": "success",
+      "amount": "588.00",
+      "gateway": "INSTAPAY",
+      "currency": "EGP"
+    }
+  ]
+}

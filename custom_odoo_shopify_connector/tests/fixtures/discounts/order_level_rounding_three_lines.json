@@ -1,0 +1,25 @@
+{
+  "id": 93005,
+  "name": "#OL93005",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_discounts": "10.00",
+  "total_price": "290.00",
+  "discount_applications": [
+    {
+      "type": "manual",
+      "title": "Manual 10 fixed",
+      "value": "10.0",
+      "value_type": "fixed_amount",
+      "target_type": "line_item",
+      "target_selection": "all",
+      "allocation_method": "across"
+    }
+  ],
+  "line_items": [
+    {"id": 930051, "sku": "R1", "name": "R1", "price": "100.00", "quantity": 1, "total_discount": "0.00"},
+    {"id": 930052, "sku": "R2", "name": "R2", "price": "100.00", "quantity": 1, "total_discount": "0.00"},
+    {"id": 930053, "sku": "R3", "name": "R3", "price": "100.00", "quantity": 1, "total_discount": "0.00"}
+  ],
+  "shipping_lines": []
+}

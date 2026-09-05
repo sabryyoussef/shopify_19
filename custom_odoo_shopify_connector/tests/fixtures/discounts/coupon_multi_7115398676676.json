@@ -1,0 +1,189 @@
+{
+  "id": 7115398676676,
+  "name": "#21882#",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_price": "2772.00",
+  "subtotal_price": "2772.00",
+  "total_tax": "0.00",
+  "total_discounts": "1188.00",
+  "discount_codes": [
+    {
+      "code": "AM30",
+      "amount": "1188.00",
+      "type": "percentage"
+    }
+  ],
+  "discount_applications": [
+    {
+      "target_type": "line_item",
+      "type": "discount_code",
+      "value": "30.0",
+      "value_type": "percentage",
+      "allocation_method": "across",
+      "target_selection": "all",
+      "code": "AM30"
+    }
+  ],
+  "payment_gateway_names": [
+    "Cash on Delivery (COD)"
+  ],
+  "line_items": [
+    {
+      "id": 16811544117444,
+      "sku": "CIMG-17PRM-BLC",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Jet Black",
+      "variant_title": "iPhone 17 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "297.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16811544150212,
+      "sku": "CIMG-17PRM-GRY",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Stone Grey",
+      "variant_title": "iPhone 17 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "297.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16811544182980,
+      "sku": "CIMG-17PRM-BLC",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Jet Black",
+      "variant_title": "iPhone 17 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "297.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16811544215748,
+      "sku": "CIMG-17PRM-BRN",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Classic Brown",
+      "variant_title": "iPhone 17 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "297.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "297.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    }
+  ],
+  "shipping_lines": [
+    {
+      "title": "Free Shipping",
+      "price": "0.00",
+      "discounted_price": "0.00",
+      "discount_allocations": []
+    }
+  ],
+  "transactions": [
+    {
+      "kind": "sale",
+      "status": "pending",
+      "amount": "2772.00",
+      "gateway": "Cash on Delivery (COD)",
+      "currency": "EGP"
+    },
+    {
+      "kind": "sale",
+      "status": "success",
+      "amount": "2772.00",
+      "gateway": "Cash on Delivery (COD)",
+      "currency": "EGP"
+    }
+  ]
+}

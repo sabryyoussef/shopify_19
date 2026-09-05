@@ -11,6 +11,8 @@ from . import test_cancel_credit_note
 from . import test_order_update_sync
 from . import test_refund_restock
 from . import test_discount_scenarios
+from . import test_discount_phase_a
+from . import test_discount_expanded_gate_fixtures
 from . import test_shipping_scenarios
 from . import test_exchange_wizard
 from . import test_cancel_before_invoice

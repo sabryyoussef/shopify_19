@@ -183,8 +183,42 @@ class SaleOrder(models.Model):
     )
     shopify_discount_source = fields.Char(
         string="Shopify Discount Source",
-        help="Normalized discount sources from Shopify (coupon, automatic, unknown).",
+        help="Normalized discount sources from Shopify "
+        "(coupon, automatic, manual, script, unknown).",
         index=True,
+    )
+    shopify_discount_code_list = fields.Char(
+        string="Shopify Discount Codes",
+        index=True,
+        copy=False,
+        help="Comma-separated Shopify discount codes applied to this order.",
+    )
+    shopify_total_discounts = fields.Float(
+        string="Shopify Total Discounts",
+        copy=False,
+        help="Mirror of Shopify order total_discounts (shop currency).",
+    )
+    shopify_shipping_discount_amount = fields.Float(
+        string="Shopify Shipping Discount",
+        copy=False,
+        help="Shipping discount amount (kept separate from product line discounts).",
+    )
+    shopify_discount_unallocated = fields.Float(
+        string="Shopify Unallocated Discount",
+        copy=False,
+        help="Diagnostic: header total_discounts not explained by line+shipping allocations.",
+    )
+    shopify_discount_application_ids = fields.One2many(
+        "shopify.discount.application",
+        "order_id",
+        string="Shopify Discount Applications",
+        copy=False,
+    )
+    shopify_discount_allocation_ids = fields.One2many(
+        "shopify.discount.allocation",
+        "order_id",
+        string="Shopify Discount Allocations",
+        copy=False,
     )
     shopify_exchange_key = fields.Char(
         string="Shopify Exchange Key",

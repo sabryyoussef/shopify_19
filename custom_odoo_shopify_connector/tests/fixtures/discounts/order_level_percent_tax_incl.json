@@ -1,0 +1,38 @@
+{
+  "id": 93002,
+  "name": "#OL93002",
+  "currency": "EGP",
+  "taxes_included": true,
+  "total_discounts": "30.00",
+  "total_price": "170.00",
+  "discount_applications": [
+    {
+      "type": "automatic",
+      "title": "Auto 15%",
+      "value": "15.0",
+      "value_type": "percentage",
+      "target_type": "line_item",
+      "target_selection": "all",
+      "allocation_method": "across"
+    }
+  ],
+  "line_items": [
+    {
+      "id": 930021,
+      "sku": "OL-TI-A",
+      "name": "TI-A",
+      "price": "100.00",
+      "quantity": 1,
+      "total_discount": "0.00"
+    },
+    {
+      "id": 930022,
+      "sku": "OL-TI-B",
+      "name": "TI-B",
+      "price": "100.00",
+      "quantity": 1,
+      "total_discount": "0.00"
+    }
+  ],
+  "shipping_lines": []
+}

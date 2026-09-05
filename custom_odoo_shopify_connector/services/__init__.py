@@ -11,3 +11,6 @@ from . import payment_fee_service
 from . import refund_sync_service
 from . import order_archive_reopen_service
 from . import public_category_collection_service
+from . import discount_flags
+from . import discount_normalizer
+from . import discount_metadata_service

@@ -1,0 +1,58 @@
+{
+  "id": 93004,
+  "name": "#SH93004",
+  "currency": "EGP",
+  "taxes_included": true,
+  "total_discounts": "55.00",
+  "total_price": "195.00",
+  "discount_codes": [{"code": "COMBO"}],
+  "discount_applications": [
+    {
+      "type": "automatic",
+      "title": "10% Off Products",
+      "value": "10.0",
+      "value_type": "percentage",
+      "target_type": "line_item",
+      "target_selection": "all",
+      "allocation_method": "across"
+    },
+    {
+      "type": "discount_code",
+      "code": "COMBO",
+      "title": "Half Ship",
+      "value": "50.0",
+      "value_type": "percentage",
+      "target_type": "shipping_line",
+      "target_selection": "all",
+      "allocation_method": "each"
+    }
+  ],
+  "line_items": [
+    {
+      "id": 930041,
+      "sku": "SH-P1",
+      "name": "P1",
+      "price": "100.00",
+      "quantity": 2,
+      "total_discount": "20.00",
+      "discount_allocations": [
+        {
+          "amount": "20.00",
+          "discount_application_index": 0,
+          "amount_set": {
+            "shop_money": {"amount": "20.00", "currency_code": "EGP"},
+            "presentment_money": {"amount": "20.00", "currency_code": "EGP"}
+          }
+        }
+      ]
+    }
+  ],
+  "shipping_lines": [
+    {
+      "id": 77002,
+      "title": "Express",
+      "price": "70.00",
+      "discounted_price": "35.00"
+    }
+  ]
+}

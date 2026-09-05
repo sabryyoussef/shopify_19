@@ -1,0 +1,419 @@
+{
+  "id": 7087956754628,
+  "name": "#21684#",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_price": "3380.00",
+  "subtotal_price": "3380.00",
+  "total_tax": "0.00",
+  "total_discounts": "3930.00",
+  "discount_codes": [],
+  "discount_applications": [
+    {
+      "target_type": "line_item",
+      "type": "manual",
+      "value": "100.0",
+      "value_type": "percentage",
+      "allocation_method": "across",
+      "target_selection": "explicit",
+      "title": "",
+      "description": ""
+    },
+    {
+      "target_type": "line_item",
+      "type": "manual",
+      "value": "100.0",
+      "value_type": "percentage",
+      "allocation_method": "across",
+      "target_selection": "explicit",
+      "title": "",
+      "description": ""
+    },
+    {
+      "target_type": "line_item",
+      "type": "automatic",
+      "value": "100.0",
+      "value_type": "percentage",
+      "allocation_method": "each",
+      "target_selection": "entitled",
+      "title": "BUY 1 GET 1 FREE"
+    }
+  ],
+  "payment_gateway_names": [
+    "Cash on Delivery (COD)"
+  ],
+  "line_items": [
+    {
+      "id": 16751212265668,
+      "sku": "CIMG-16PRM-GRY",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Stone Grey",
+      "variant_title": "iPhone 16 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "990.00",
+      "discount_allocations": [
+        {
+          "amount": "990.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "990.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "990.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212298436,
+      "sku": "C281",
+      "title": "Airpods Luxury Leather Case",
+      "variant_title": "Airpods 3 / Stone Grey",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "550.00",
+      "discount_allocations": [
+        {
+          "amount": "550.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212331204,
+      "sku": "WB118",
+      "title": "Apple Watch Luxury Leather Strap",
+      "variant_title": "42mm/44mm/45mm/46mm/49mm / Stone Grey",
+      "quantity": 1,
+      "price": "740.00",
+      "total_discount": "740.00",
+      "discount_allocations": [
+        {
+          "amount": "740.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "740.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "740.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212363972,
+      "sku": "C304",
+      "title": "Soft Leather Magnetic Card Holder",
+      "variant_title": "Stone Grey",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "550.00",
+      "discount_allocations": [
+        {
+          "amount": "550.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212396740,
+      "sku": "CIMG-16PRM-GRN",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Olive",
+      "variant_title": "iPhone 16 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "0.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212429508,
+      "sku": "C287",
+      "title": "Airpods Luxury Leather Case",
+      "variant_title": "Airpods 3 / Olive",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "0.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212462276,
+      "sku": "WB122",
+      "title": "Apple Watch Luxury Leather Strap",
+      "variant_title": "42mm/44mm/45mm/46mm/49mm / Olive",
+      "quantity": 1,
+      "price": "740.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "0.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16751212495044,
+      "sku": "C306",
+      "title": "Soft Leather Magnetic Card Holder",
+      "variant_title": "Olive",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "0.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "0.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 2
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16757149827268,
+      "sku": "APC-PRO3-GRN",
+      "title": "Airpods Luxury Leather Case",
+      "variant_title": "Airpods Pro 3 / Olive",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "0.00",
+      "discount_allocations": [],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16757149860036,
+      "sku": "APC-PRO3-BLU",
+      "title": "Airpods Luxury Leather Case",
+      "variant_title": "Airpods Pro 3 / Navy",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "550.00",
+      "discount_allocations": [
+        {
+          "amount": "550.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16762761019588,
+      "sku": "APC-PRO3-GRY",
+      "title": "Airpods Luxury Leather Case",
+      "variant_title": "Airpods Pro 3 / Stone Grey",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "550.00",
+      "discount_allocations": [
+        {
+          "amount": "550.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "550.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 1
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    }
+  ],
+  "shipping_lines": [
+    {
+      "title": "Free Shipping",
+      "price": "0.00",
+      "discounted_price": "0.00",
+      "discount_allocations": []
+    }
+  ],
+  "transactions": [
+    {
+      "kind": "sale",
+      "status": "pending",
+      "amount": "2830.00",
+      "gateway": "Cash on Delivery (COD)",
+      "currency": "EGP"
+    },
+    {
+      "kind": "sale",
+      "status": "success",
+      "amount": "2830.00",
+      "gateway": "Cash on Delivery (COD)",
+      "currency": "EGP"
+    }
+  ]
+}

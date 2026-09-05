@@ -1,0 +1,48 @@
+{
+  "id": 93001,
+  "name": "#OL93001",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_discounts": "45.00",
+  "total_price": "255.00",
+  "discount_codes": [{"code": "ORDER45"}],
+  "discount_applications": [
+    {
+      "type": "discount_code",
+      "code": "ORDER45",
+      "title": "Order Fixed 45",
+      "value": "45.0",
+      "value_type": "fixed_amount",
+      "target_type": "line_item",
+      "target_selection": "all",
+      "allocation_method": "across"
+    }
+  ],
+  "line_items": [
+    {
+      "id": 930011,
+      "sku": "OL-A",
+      "name": "A",
+      "price": "50.00",
+      "quantity": 2,
+      "total_discount": "0.00"
+    },
+    {
+      "id": 930012,
+      "sku": "OL-B",
+      "name": "B",
+      "price": "100.00",
+      "quantity": 1,
+      "total_discount": "0.00"
+    },
+    {
+      "id": 930013,
+      "sku": "OL-C",
+      "name": "C",
+      "price": "50.00",
+      "quantity": 2,
+      "total_discount": "0.00"
+    }
+  ],
+  "shipping_lines": []
+}

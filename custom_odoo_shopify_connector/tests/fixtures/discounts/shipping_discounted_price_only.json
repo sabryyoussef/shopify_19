@@ -1,0 +1,38 @@
+{
+  "id": 93003,
+  "name": "#SH93003",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_discounts": "40.00",
+  "total_price": "160.00",
+  "discount_applications": [
+    {
+      "type": "discount_code",
+      "code": "SHIP40",
+      "title": "Ship Fixed",
+      "value": "40.0",
+      "value_type": "fixed_amount",
+      "target_type": "shipping_line",
+      "target_selection": "all",
+      "allocation_method": "each"
+    }
+  ],
+  "line_items": [
+    {
+      "id": 930031,
+      "sku": "SH-PROD",
+      "name": "Product",
+      "price": "160.00",
+      "quantity": 1,
+      "total_discount": "0.00"
+    }
+  ],
+  "shipping_lines": [
+    {
+      "id": 77001,
+      "title": "Standard",
+      "price": "40.00",
+      "discounted_price": "0.00"
+    }
+  ]
+}

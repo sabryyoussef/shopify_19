@@ -1,0 +1,172 @@
+{
+  "id": 7114611949764,
+  "name": "#21872#",
+  "currency": "EGP",
+  "taxes_included": false,
+  "total_price": "1388.80",
+  "subtotal_price": "1318.80",
+  "total_tax": "0.00",
+  "total_discounts": "961.20",
+  "discount_codes": [
+    {
+      "code": "AM30",
+      "amount": "565.20",
+      "type": "percentage"
+    }
+  ],
+  "discount_applications": [
+    {
+      "target_type": "line_item",
+      "type": "automatic",
+      "value": "40.0",
+      "value_type": "percentage",
+      "allocation_method": "each",
+      "target_selection": "entitled",
+      "title": "40% OFF"
+    },
+    {
+      "target_type": "line_item",
+      "type": "discount_code",
+      "value": "30.0",
+      "value_type": "percentage",
+      "allocation_method": "across",
+      "target_selection": "all",
+      "code": "AM30"
+    }
+  ],
+  "payment_gateway_names": [
+    "Paymob Accept Card "
+  ],
+  "line_items": [
+    {
+      "id": 16810209968324,
+      "sku": "C302",
+      "title": "Soft Leather Magnetic Card Holder",
+      "variant_title": "Classic Brown",
+      "quantity": 1,
+      "price": "550.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "165.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "165.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "165.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 1
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16810210001092,
+      "sku": "WB114",
+      "title": "Apple Watch Luxury Leather Strap",
+      "variant_title": "42mm/44mm/45mm/46mm/49mm / Classic Brown",
+      "quantity": 1,
+      "price": "740.00",
+      "total_discount": "0.00",
+      "discount_allocations": [
+        {
+          "amount": "222.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "222.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "222.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 1
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    },
+    {
+      "id": 16810210033860,
+      "sku": "CIMG-15PRM-BLU",
+      "title": "IZONE MagSafe Slim Leather Case \u2013 Navy",
+      "variant_title": "iPhone 15 Pro Max",
+      "quantity": 1,
+      "price": "990.00",
+      "total_discount": "396.00",
+      "discount_allocations": [
+        {
+          "amount": "396.00",
+          "amount_set": {
+            "shop_money": {
+              "amount": "396.00",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "396.00",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 0
+        },
+        {
+          "amount": "178.20",
+          "amount_set": {
+            "shop_money": {
+              "amount": "178.20",
+              "currency_code": "EGP"
+            },
+            "presentment_money": {
+              "amount": "178.20",
+              "currency_code": "EGP"
+            }
+          },
+          "discount_application_index": 1
+        }
+      ],
+      "gift_card": false,
+      "tax_lines": [
+        {
+          "price": "0.00",
+          "rate": 0.1,
+          "title": "GST"
+        }
+      ]
+    }
+  ],
+  "shipping_lines": [
+    {
+      "title": "Standard",
+      "price": "70.00",
+      "discounted_price": "70.00",
+      "discount_allocations": []
+    }
+  ],
+  "transactions": [
+    {
+      "kind": "sale",
+      "status": "success",
+      "amount": "1388.80",
+      "gateway": "Paymob Accept Card ",
+      "currency": "EGP"
+    }
+  ]
+}

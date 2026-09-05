@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Phase A discount enrichment flags — all disabled by default -->
+    <record id="icp_shopify_discount_phase_a" model="ir.config_parameter">
+        <field name="key">shopify.discount.phase_a.enabled</field>
+        <field name="value">False</field>
+    </record>
+    <record id="icp_shopify_discount_metadata" model="ir.config_parameter">
+        <field name="key">shopify.discount.metadata.enabled</field>
+        <field name="value">False</field>
+    </record>
+    <record id="icp_shopify_discount_update_normalizer" model="ir.config_parameter">
+        <field name="key">shopify.discount.update_normalizer.enabled</field>
+        <field name="value">False</field>
+    </record>
+    <record id="icp_shopify_discount_codes_on_order" model="ir.config_parameter">
+        <field name="key">shopify.discount.codes.on_order</field>
+        <field name="value">True</field>
+    </record>
+    <record id="icp_shopify_discount_metadata_when_invoiced" model="ir.config_parameter">
+        <field name="key">shopify.discount.metadata_update_when_invoiced</field>
+        <field name="value">True</field>
+    </record>
+    <record id="icp_shopify_discount_backfill" model="ir.config_parameter">
+        <field name="key">shopify.discount.backfill.enabled</field>
+        <field name="value">False</field>
+    </record>
+</odoo>

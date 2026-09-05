@@ -189,13 +189,27 @@ class OrderUpdateService:
 
     def _sync_lines_in_place_unlocked(self, order, payload, store):
         from .order_service import OrderService
+        from .discount_flags import (
+            metadata_enabled,
+            metadata_update_when_invoiced,
+            phase_a_enabled,
+            update_normalizer_enabled,
+        )
+        from .discount_metadata_service import DiscountMetadataService
 
         order_service = OrderService(self.env, import_service=self.import_service)
-        line_items = payload.get("line_items") or []
-        # P7: propagate tax-inclusive flag so tax mapping matches import behaviour.
-        taxes_included = bool(payload.get("taxes_included"))
-        for item in line_items:
-            item.setdefault("_shopify_taxes_included", taxes_included)
+        order_service.reset_discount_plan()
+
+        use_phase_a = phase_a_enabled(self.env) and update_normalizer_enabled(self.env)
+        if use_phase_a:
+            line_items = order_service.prepare_line_items_with_discounts(payload)
+        else:
+            line_items = payload.get("line_items") or []
+            # P7: propagate tax-inclusive flag so tax mapping matches import behaviour.
+            taxes_included = bool(payload.get("taxes_included"))
+            for item in line_items:
+                item.setdefault("_shopify_taxes_included", taxes_included)
+
         payload_ids = {str(item.get("id")) for item in line_items if item.get("id")}
 
         variant_map_by_id, product_by_variant_id, product_by_sku = order_service._prepare_line_product_lookups(
@@ -210,16 +224,18 @@ class OrderUpdateService:
             quantity = float(item.get("quantity") or 0.0)
             price = float(item.get("price") or 0.0)
             discount_pct = order_service._compute_discount_pct(item, quantity, price)
+            discount_amount = order_service._line_discount_amount(item)
 
             if sale_line:
-                sale_line.write(
-                    {
-                        "product_uom_qty": quantity,
-                        "price_unit": float_round(price, 2),
-                        "discount": discount_pct,
-                        "shopify_original_price": float_round(price, 2),
-                    }
-                )
+                vals = {
+                    "product_uom_qty": quantity,
+                    "price_unit": float_round(price, 2),
+                    "discount": discount_pct,
+                    "shopify_original_price": float_round(price, 2),
+                }
+                if use_phase_a:
+                    vals["shopify_line_discount_amount"] = float_round(discount_amount, 2)
+                sale_line.write(vals)
             else:
                 product = order_service._resolve_line_product(
                     item, store, variant_map_by_id, product_by_variant_id, product_by_sku
@@ -236,12 +252,47 @@ class OrderUpdateService:
         # WP-J: reconcile the delivery line with any shipping_lines change.
         order_service.sync_shipping_lines_on_update(order, store, payload)
 
+        if use_phase_a:
+            # Money+header always; metadata rows when metadata.enabled.
+            # When invoiced/paid, caller may invoke metadata-only path separately.
+            order_service._persist_discount_metadata(order, payload)
+
         self._log(
             store,
             _("Shopify order edit synced to sale order %s (in-place).") % order.name,
             {"shopify_order_id": order.shopify_order_id, "line_count": len(line_items)},
             order_id=order.shopify_order_id,
         )
+
+    def sync_discount_metadata_only(self, order, payload, store):
+        """Refresh discount metadata without changing SO money fields.
+
+        Used when accounting state blocks money edits but
+        shopify.discount.metadata_update_when_invoiced is enabled.
+        """
+        from .discount_flags import (
+            metadata_enabled,
+            metadata_update_when_invoiced,
+            phase_a_enabled,
+        )
+        from .discount_metadata_service import DiscountMetadataService
+        from .order_service import OrderService
+
+        if not (
+            phase_a_enabled(self.env)
+            and metadata_enabled(self.env)
+            and metadata_update_when_invoiced(self.env)
+        ):
+            return False
+        order_service = OrderService(self.env, import_service=self.import_service)
+        order_service.reset_discount_plan()
+        plan = order_service._ensure_discount_plan(payload)
+        # money_fields=False: do not overwrite totals/sources that may diverge
+        # from locked invoice; still upsert application/allocation rows.
+        DiscountMetadataService(self.env).upsert_from_plan(
+            order, plan, money_fields=False
+        )
+        return True
 
     def _sync_lines_with_adjustments(self, order, payload, store):
         from ..services.refund_sync_service import RefundSyncService
@@ -339,6 +390,7 @@ class OrderUpdateService:
                 # Accounting-safe: create credit notes for reductions instead of
                 # touching the posted invoice.
                 self._sync_lines_with_adjustments(order, payload, store)
+                self.sync_discount_metadata_only(order, payload, store)
                 trace.step(
                     llog.STEP_SO_UPDATED,
                     so=order.name,
@@ -347,6 +399,7 @@ class OrderUpdateService:
             else:
                 # Terminal block: never modify posted invoice. Log once per
                 # Shopify updated_at; suppress identical webhook/poll retries.
+                self.sync_discount_metadata_only(order, payload, store)
                 reason = _(
                     "Shopify edit for %s has a POSTED invoice; direct line "
                     "modification blocked. Adjustment/credit-note required "
@@ -380,6 +433,7 @@ class OrderUpdateService:
                 )
         elif strategy == STRATEGY_REFUND_REQUIRED:
             # Terminal block: never alter paid accounting documents.
+            self.sync_discount_metadata_only(order, payload, store)
             reason = _(
                 "Shopify edit for %s has PAID accounting documents; direct "
                 "modification blocked. Use credit note / refund / additional "
