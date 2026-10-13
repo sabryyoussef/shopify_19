@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_paymob_sync_transaction_list_sale_order" model="ir.ui.view">
+        <field name="name">paymob.sync.transaction.list.sale.order</field>
+        <field name="model">paymob.sync.transaction</field>
+        <field name="inherit_id" ref="petspot_paymob_sync.view_paymob_sync_transaction_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list/field[@name='merchant_order_id']" position="after">
+                <field name="sale_order_id" string="Odoo Sales Order"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
