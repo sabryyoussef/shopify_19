@@ -95,3 +95,19 @@ class PaymobSyncTransaction(models.Model):
             order_ids = orders_by_key.get(key, set())
             if len(order_ids) == 1:
                 transaction.sale_order_id = orders_by_id[next(iter(order_ids))]
+
+    def action_open_sale_order(self):
+        """Navigation only: open the matched Sales Order (respects record rules)."""
+        self.ensure_one()
+        order = self.sale_order_id
+        if not order:
+            return False
+        order.check_access("read")
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "sale.order",
+            "res_id": order.id,
+            "view_mode": "form",
+            "views": [(False, "form")],
+            "target": "current",
+        }

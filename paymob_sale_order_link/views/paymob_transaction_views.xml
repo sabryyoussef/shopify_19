@@ -7,6 +7,20 @@
         <field name="arch" type="xml">
             <xpath expr="//list/field[@name='merchant_order_id']" position="after">
                 <field name="sale_order_id" string="Odoo Sales Order"/>
+                <button name="action_open_sale_order" type="object" icon="fa-external-link"
+                        title="Open Sales Order" aria-label="Open Sales Order"
+                        class="btn-link" invisible="not sale_order_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_paymob_sync_transaction_form_sale_order" model="ir.ui.view">
+        <field name="name">paymob.sync.transaction.form.sale.order</field>
+        <field name="model">paymob.sync.transaction</field>
+        <field name="inherit_id" ref="petspot_paymob_sync.view_paymob_sync_transaction_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='merchant_order_id']" position="after">
+                <field name="sale_order_id" string="Odoo Sales Order"/>
             </xpath>
         </field>
     </record>

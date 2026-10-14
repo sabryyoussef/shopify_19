@@ -222,3 +222,40 @@ class TestPaymobSaleOrderLink(TransactionCase):
 
         with self.assertQueryCount(3):
             transactions._compute_sale_order_id()
+    # --- WP1 UAT navigation fix -------------------------------------------
+    def test_list_view_has_open_sale_order_button(self):
+        arch = etree.fromstring(
+            self.env["paymob.sync.transaction"].get_view(view_type="list")["arch"]
+        )
+        buttons = arch.xpath("//list/button[@name='action_open_sale_order']")
+        self.assertEqual(len(buttons), 1)
+        self.assertEqual(buttons[0].get("type"), "object")
+
+    def test_form_view_shows_sale_order_field(self):
+        arch = etree.fromstring(
+            self.env["paymob.sync.transaction"].get_view(view_type="form")["arch"]
+        )
+        nodes = arch.xpath("//field[@name='sale_order_id']")
+        self.assertEqual(len(nodes), 1)
+        self.assertNotIn("no_open", nodes[0].get("options") or "")
+
+    def test_action_open_sale_order_targets_matched_order(self):
+        order = self._order()
+        ref = self._ref()
+        self._payment(order, ref)
+        transaction = self._transaction(ref)
+        action = transaction.action_open_sale_order()
+        self.assertEqual(action["res_model"], "sale.order")
+        self.assertEqual(action["res_id"], order.id)
+
+    def test_action_open_sale_order_unmatched_returns_false(self):
+        transaction = self._transaction(self._ref())
+        self.assertFalse(transaction.action_open_sale_order())
+
+    def test_order_map_form_renders_sale_order_readonly_link(self):
+        arch = etree.fromstring(
+            self.env["shopify.order.map"].get_view(view_type="form")["arch"]
+        )
+        nodes = arch.xpath("//field[@name='odoo_order_id']")
+        self.assertEqual(len(nodes), 1)
+        self.assertNotIn("no_open", nodes[0].get("options") or "")

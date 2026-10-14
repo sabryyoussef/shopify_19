@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- WP1 UAT fix: explicit views so the mapped Sales Order renders as a link
+         on saved records (no matching/logic change). -->
+    <record id="view_shopify_order_map_form_sale_order_link" model="ir.ui.view">
+        <field name="name">shopify.order.map.form.sale.order.link</field>
+        <field name="model">shopify.order.map</field>
+        <field name="arch" type="xml">
+            <form string="Shopify Order Mapping">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="store_id" readonly="id"/>
+                            <field name="odoo_order_id" readonly="id"/>
+                        </group>
+                        <group>
+                            <field name="shopify_order_id" readonly="id"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_shopify_order_map_list_sale_order_link" model="ir.ui.view">
+        <field name="name">shopify.order.map.list.sale.order.link</field>
+        <field name="model">shopify.order.map</field>
+        <field name="arch" type="xml">
+            <list string="Shopify Order Mappings">
+                <field name="store_id"/>
+                <field name="shopify_order_id"/>
+                <field name="odoo_order_id"/>
+            </list>
+        </field>
+    </record>
+</odoo>
