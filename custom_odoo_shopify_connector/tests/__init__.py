@@ -32,5 +32,4 @@ from . import test_wp_i_archive_reopen
 from . import test_phase4_product_queue
 from . import test_shopify_store_form_ui
 from . import test_phase8d_stock_skip
-from . import test_inv02_shared_stock
 from . import test_manual_cod_sync

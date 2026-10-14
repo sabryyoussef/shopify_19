@@ -43,6 +43,7 @@ Features:
     ],
      "data": [
         "security/shopify_security.xml",
+        "security/posta_security.xml",
         "security/ir.model.access.csv",
         "data/shopify_user.xml",
         "data/webhook.xml",
@@ -85,6 +86,7 @@ Features:
         "views/res_partner_contacts_view.xml",
         "views/menu.xml",
         "views/shopify_menu.xml",
+        "views/posta_cod_event_views.xml",
         "views/shopify_stock_queue_line_views.xml",
 
     ],

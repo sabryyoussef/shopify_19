@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_posta_cod_event_list" model="ir.ui.view">
+        <field name="name">posta.cod.event.list</field>
+        <field name="model">posta.cod.event</field>
+        <field name="arch" type="xml">
+            <list string="Posta COD Events">
+                <field name="name"/>
+                <field name="event_key"/>
+                <field name="sale_order_id"/>
+                <field name="order_name"/>
+                <field name="tracking_ref"/>
+                <field name="posta_shipment_status"/>
+                <field name="collection_signal"/>
+                <field name="collected_amount"/>
+                <field name="state"
+                         decoration-success="state == 'processed'"
+                         decoration-warning="state in ('skipped','duplicate')"
+                         decoration-danger="state == 'failed'"
+                         widget="badge"/>
+                <field name="payment_id"/>
+                <field name="result_message"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_posta_cod_event_form" model="ir.ui.view">
+        <field name="name">posta.cod.event.form</field>
+        <field name="model">posta.cod.event</field>
+        <field name="arch" type="xml">
+            <form string="Posta COD Event">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="event_key"/>
+                            <field name="state"/>
+                            <field name="result_message"/>
+                        </group>
+                        <group>
+                            <field name="sale_order_id"/>
+                            <field name="shopify_order_id"/>
+                            <field name="order_name"/>
+                            <field name="tracking_ref"/>
+                        </group>
+                    </group>
+                    <group string="Collection">
+                        <field name="posta_shipment_status"/>
+                        <field name="collection_signal"/>
+                        <field name="collected_amount"/>
+                        <field name="event_date"/>
+                        <field name="payment_id"/>
+                        <field name="invoice_id"/>
+                    </group>
+                    <group string="Payload">
+                        <field name="payload" widget="text"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_posta_cod_event" model="ir.actions.act_window">
+        <field name="name">Posta COD Events</field>
+        <field name="res_model">posta.cod.event</field>
+        <field name="view_mode">list,form</field>
+        <field name="group_ids" eval="[(6, 0, [ref('group_posta_integration')])]"/>
+    </record>
+
+    <menuitem id="menu_posta_cod_events"
+              name="Posta COD Events"
+              parent="custom_odoo_shopify_connector.menu_shopify_orders_root"
+              action="action_posta_cod_event"
+              groups="custom_odoo_shopify_connector.group_posta_integration"
+              sequence="55"/>
+</odoo>

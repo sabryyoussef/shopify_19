@@ -145,6 +145,49 @@ class SaleOrder(models.Model):
         index=True,
         help="Primary payment gateway name from the Shopify order payload.",
     )
+    # Posta COD collection (source of truth for cash collection — not Shopify delivered)
+    posta_shipment_status = fields.Char(
+        string="Posta Shipment Status",
+        copy=False,
+        index=True,
+        help="Latest shipment/delivery status reported by Posta.",
+    )
+    posta_cod_collection_status = fields.Selection(
+        selection=[
+            ("pending", "Pending"),
+            ("collected", "Collected"),
+            ("not_collected", "Not Collected"),
+            ("failed", "Failed"),
+            ("returned", "Returned"),
+            ("exception", "Exception"),
+            ("amount_mismatch", "Amount Mismatch — Review"),
+        ],
+        string="COD Collection Status",
+        default="pending",
+        index=True,
+        copy=False,
+        help="Posta COD cash collection status. Payment is registered only when Collected.",
+    )
+    posta_collected_amount = fields.Monetary(
+        string="Posta Collected Amount",
+        currency_field="currency_id",
+        copy=False,
+    )
+    posta_collection_date = fields.Datetime(
+        string="Posta Collection Date",
+        copy=False,
+    )
+    posta_tracking_ref = fields.Char(
+        string="Posta Reference / Tracking",
+        copy=False,
+        index=True,
+    )
+    posta_last_event_key = fields.Char(
+        string="Posta Last Event Key",
+        copy=False,
+        index=True,
+        help="Idempotency key of the last processed Posta COD event.",
+    )
     shopify_order_total = fields.Float(
         string="Shopify Order Total",
         help="Total price from Shopify (gross).",

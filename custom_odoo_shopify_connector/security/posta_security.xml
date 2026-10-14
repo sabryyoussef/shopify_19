@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Commercial entitlement for Posta. Not implied by Administrator / Settings.
+        Enabling Posta for a user is: Settings → Users → add "Posta Integration Access".
+        Incoming /posta/webhook/cod uses sudo and does not require this group.
+    -->
+    <record id="group_posta_integration" model="res.groups">
+        <field name="name">Posta Integration Access</field>
+        <field name="comment">Allows the Posta COD Events menu and manual creation of Posta events. Do not assign until Posta delivery is commercially activated. Support and developer accounts may keep this group for testing.</field>
+    </record>
+
+    <!--
+        base.user_admin is noupdate, so a record update is skipped.
+        This function runs on every module update and only adds the group.
+    -->
+    <function model="posta.cod.event" name="_ensure_admin_posta_access"/>
+</odoo>

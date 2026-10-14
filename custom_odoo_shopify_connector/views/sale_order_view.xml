@@ -73,6 +73,17 @@
                             <field name="shopify_fulfillment_status" readonly="1"/>
                             <field name="shopify_tags" readonly="1"/>
                         </group>
+                        <group string="Posta COD Collection" groups="custom_odoo_shopify_connector.group_posta_integration">
+                            <field name="posta_shipment_status" readonly="1"/>
+                            <field name="posta_cod_collection_status" readonly="1"
+                                     decoration-success="posta_cod_collection_status == 'collected'"
+                                     decoration-danger="posta_cod_collection_status in ('failed','returned','amount_mismatch','exception')"
+                                     decoration-warning="posta_cod_collection_status in ('pending','not_collected')"/>
+                            <field name="posta_collected_amount" readonly="1"/>
+                            <field name="posta_collection_date" readonly="1"/>
+                            <field name="posta_tracking_ref" readonly="1"/>
+                            <field name="posta_last_event_key" readonly="1" groups="base.group_no_one"/>
+                        </group>
                         <group string="Shopify Order Edit" invisible="not shopify_edit_terminal_at">
                             <field name="shopify_edit_terminal_strategy" readonly="1" string="Edit Outcome"/>
                             <field name="shopify_edit_terminal_reason" readonly="1" string="Reason"/>
@@ -180,6 +191,32 @@
                 <filter string="Shopify Reopen Pending Review"
                         name="shopify_reopen_pending"
                         domain="[('shopify_reopen_pending_review', '=', True)]"/>
+                <separator/>
+                <filter string="COD Collection Pending" name="posta_cod_pending"
+                        groups="custom_odoo_shopify_connector.group_posta_integration"
+                        domain="[('posta_cod_collection_status', '=', 'pending')]"/>
+                <filter string="COD Collected" name="posta_cod_collected"
+                        groups="custom_odoo_shopify_connector.group_posta_integration"
+                        domain="[('posta_cod_collection_status', '=', 'collected')]"/>
+                <filter string="COD Amount Mismatch" name="posta_cod_mismatch"
+                        groups="custom_odoo_shopify_connector.group_posta_integration"
+                        domain="[('posta_cod_collection_status', '=', 'amount_mismatch')]"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_sale_order_list_posta_cod" model="ir.ui.view">
+        <field name="name">sale.order.list.posta.cod</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="posta_shipment_status" string="Posta Shipment Status" optional="show"
+                         groups="custom_odoo_shopify_connector.group_posta_integration"/>
+                <field name="posta_cod_collection_status" string="COD Collection Status" optional="show"
+                         groups="custom_odoo_shopify_connector.group_posta_integration"
+                         decoration-success="posta_cod_collection_status == 'collected'"
+                         decoration-danger="posta_cod_collection_status in ('failed','returned','amount_mismatch','exception')"
+                         widget="badge"/>
             </xpath>
         </field>
     </record>
