@@ -431,6 +431,22 @@ class ShopifyService(models.AbstractModel):
                 )
                 continue
 
+            if mapping.stock_sync_enabled:
+                self._log(
+                    store,
+                    _(
+                        "Skipped Shopify stock import for inventory item %s "
+                        "(shared-stock map; Odoo remains source of truth)."
+                    )
+                    % inventory_item_id,
+                    payload=json.dumps(lvl),
+                    status="success",
+                    operation="inventory",
+                    queue_id=queue.id,
+                    shopify_id=inventory_item_id,
+                )
+                continue
+
             product = mapping.product_id
             if product.id in product_conflicts:
                 self._log(

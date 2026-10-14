@@ -7,6 +7,7 @@ from odoo import _
 from odoo.exceptions import UserError
 
 from .retry_policy import TRANSIENT_HTTP_STATUS_CODES, backoff_seconds
+from .shopify_outbound_guard import assert_shopify_outbound_allowed
 
 _logger = logging.getLogger(__name__)
 
@@ -342,13 +343,14 @@ _logger = logging.getLogger(__name__)
 #         return self._request("POST", path, data=image_payload)
 
 class ShopifyAPI:
-    def __init__(self, shop_url, access_token):
+    def __init__(self, shop_url, access_token, odoo_env=None):
         # ✅ Clean URL normalization
         shop_url = (shop_url or "").strip()
         shop_url = shop_url.replace("http://", "").replace("https://", "")
         self.shop_url = f"https://{shop_url.strip('/')}"
 
         self.access_token = access_token
+        self._odoo_env = odoo_env
         self.base_url = f"{self.shop_url}/admin/api/2025-01"
 
         self.headers = {
@@ -362,6 +364,7 @@ class ShopifyAPI:
     # CORE REQUEST HANDLER
     # =========================================================
     def _request(self, method, path, params=None, data=None, max_retries=5):
+        assert_shopify_outbound_allowed(self._odoo_env, method, path=path, data=data)
         url = f"{self.base_url}{path}"
 
         _logger.info(
@@ -483,6 +486,25 @@ class ShopifyAPI:
         params.setdefault("limit", 250)
         res = self._request("GET", "/orders.json", params=params)
         return res.get("orders", [])
+
+    def get_orders_all(self, **params):
+        """Fetch a bounded order query through Shopify cursor pagination."""
+        params = dict(params or {})
+        params.setdefault("limit", 250)
+        all_orders = []
+        page = 0
+        max_pages = 200
+        while page < max_pages:
+            page += 1
+            batch = self.get_orders(**params)
+            all_orders.extend(batch or [])
+            next_info = self._next_page_info(
+                getattr(self, "last_response_headers", None) or {}
+            )
+            if not next_info or not batch:
+                break
+            params = {"limit": params.get("limit", 250), "page_info": next_info}
+        return all_orders
 
     def get_customers(self, **params):
         """Fetch customers from Shopify."""
