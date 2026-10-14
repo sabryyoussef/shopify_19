@@ -73,7 +73,9 @@
                             <field name="shopify_fulfillment_status" readonly="1"/>
                             <field name="shopify_tags" readonly="1"/>
                         </group>
-                        <group string="Posta COD Collection" groups="custom_odoo_shopify_connector.group_posta_integration">
+                        <field name="posta_is_cod_order" invisible="1"/>
+                        <group string="Posta COD Collection" groups="custom_odoo_shopify_connector.group_posta_integration"
+                               invisible="not posta_is_cod_order">
                             <field name="posta_shipment_status" readonly="1"/>
                             <field name="posta_cod_collection_status" readonly="1"
                                      decoration-success="posta_cod_collection_status == 'collected'"
@@ -194,13 +196,13 @@
                 <separator/>
                 <filter string="COD Collection Pending" name="posta_cod_pending"
                         groups="custom_odoo_shopify_connector.group_posta_integration"
-                        domain="[('posta_cod_collection_status', '=', 'pending')]"/>
+                        domain="[('posta_cod_collection_status', '=', 'pending'), '|', ('shopify_payment_gateway', 'ilike', 'cod'), ('shopify_payment_gateway', 'ilike', 'cash on delivery')]"/>
                 <filter string="COD Collected" name="posta_cod_collected"
                         groups="custom_odoo_shopify_connector.group_posta_integration"
-                        domain="[('posta_cod_collection_status', '=', 'collected')]"/>
+                        domain="[('posta_cod_collection_status', '=', 'collected'), '|', ('shopify_payment_gateway', 'ilike', 'cod'), ('shopify_payment_gateway', 'ilike', 'cash on delivery')]"/>
                 <filter string="COD Amount Mismatch" name="posta_cod_mismatch"
                         groups="custom_odoo_shopify_connector.group_posta_integration"
-                        domain="[('posta_cod_collection_status', '=', 'amount_mismatch')]"/>
+                        domain="[('posta_cod_collection_status', '=', 'amount_mismatch'), '|', ('shopify_payment_gateway', 'ilike', 'cod'), ('shopify_payment_gateway', 'ilike', 'cash on delivery')]"/>
             </xpath>
         </field>
     </record>
@@ -212,8 +214,10 @@
             <xpath expr="//list" position="inside">
                 <field name="posta_shipment_status" string="Posta Shipment Status" optional="show"
                          groups="custom_odoo_shopify_connector.group_posta_integration"/>
+                <field name="posta_is_cod_order" column_invisible="1"/>
                 <field name="posta_cod_collection_status" string="COD Collection Status" optional="show"
                          groups="custom_odoo_shopify_connector.group_posta_integration"
+                         invisible="not posta_is_cod_order"
                          decoration-success="posta_cod_collection_status == 'collected'"
                          decoration-danger="posta_cod_collection_status in ('failed','returned','amount_mismatch','exception')"
                          widget="badge"/>

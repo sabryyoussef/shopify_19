@@ -168,6 +168,12 @@ class SaleOrder(models.Model):
         copy=False,
         help="Posta COD cash collection status. Payment is registered only when Collected.",
     )
+    posta_is_cod_order = fields.Boolean(
+        string="Is COD Order",
+        compute="_compute_posta_is_cod_order",
+        help="Display-only: Shopify payment gateway is Cash on Delivery. Not stored; "
+        "drives visibility of the COD collection status (WP4 UAT).",
+    )
     posta_collected_amount = fields.Monetary(
         string="Posta Collected Amount",
         currency_field="currency_id",
@@ -544,3 +550,10 @@ class SaleOrder(models.Model):
                 rec.user_id = shopify_user_id
         return records
 
+    def _compute_posta_is_cod_order(self):
+        # Same gateway rule as account.payment._is_cod_order (display only).
+        for order in self:
+            gw = (order.shopify_payment_gateway or "").lower()
+            order.posta_is_cod_order = bool(gw) and (
+                "cod" in gw or "cash_on_delivery" in gw or "cash on delivery" in gw
+            )
