@@ -73,6 +73,11 @@
                             <field name="shopify_fulfillment_status" readonly="1"/>
                             <field name="shopify_tags" readonly="1"/>
                         </group>
+                        <group string="Shopify Order Edit" invisible="not shopify_edit_terminal_at">
+                            <field name="shopify_edit_terminal_strategy" readonly="1" string="Edit Outcome"/>
+                            <field name="shopify_edit_terminal_reason" readonly="1" string="Reason"/>
+                            <field name="shopify_edit_terminal_at" readonly="1" string="Decided At"/>
+                        </group>
                         <group string="Payment &amp; Refunds">
                             <field name="shopify_order_total" readonly="1"/>
                             <field name="shopify_gateway_fee" readonly="1"/>
