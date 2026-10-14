@@ -53,3 +53,4 @@ from . import trial_popup_wizard
 from . import shopify_public_category_map
 from . import shopify_public_category_sync_wizard
 from . import account_move_line_hook
+from . import shopify_external_payment

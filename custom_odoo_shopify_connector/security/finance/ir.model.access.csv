@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_shopify_external_payment_invoice,shopify.external.payment.invoice,model_shopify_external_payment,account.group_account_invoice,1,0,0,0
+access_shopify_external_payment_mgr,shopify.external.payment.manager,model_shopify_external_payment,account.group_account_manager,1,1,1,1
+access_shopify_external_payment_shopify_mgr,shopify.external.payment.shopify.manager,model_shopify_external_payment,custom_odoo_shopify_connector.group_shopify_manager,1,1,1,0

@@ -45,6 +45,7 @@ Features:
         "security/shopify_security.xml",
         "security/posta_security.xml",
         "security/ir.model.access.csv",
+        "security/finance/ir.model.access.csv",
         "data/shopify_user.xml",
         "data/webhook.xml",
         "data/product_queue_sequence.xml",
