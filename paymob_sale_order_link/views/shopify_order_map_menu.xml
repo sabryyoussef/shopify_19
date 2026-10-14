@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- UAT follow-up: read-only entry point for the Shopify order map (no logic change).
+         Records are maintained by the connector; create/edit/delete are disabled in the UI.
+         Visibility: Shopify Manager group (the Shopify root menu additionally requires Settings). -->
+    <record id="action_shopify_order_map_readonly" model="ir.actions.act_window">
+        <field name="name">Shopify Order Map</field>
+        <field name="res_model">shopify.order.map</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_shopify_order_map_list_sale_order_link"/>
+        <field name="context">{'create': False, 'edit': False, 'delete': False, 'duplicate': False}</field>
+        <field name="help" type="html">
+            <p>Read-only link between Shopify orders and Odoo sales orders, maintained by the connector.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_shopify_order_map_readonly"
+              name="Shopify Order Map"
+              parent="custom_odoo_shopify_connector.menu_shopify_orders_root"
+              action="action_shopify_order_map_readonly"
+              sequence="40"
+              groups="custom_odoo_shopify_connector.group_shopify_manager"/>
+</odoo>
