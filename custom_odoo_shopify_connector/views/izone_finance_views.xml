@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ===================== Finance configuration ===================== -->
+    <record id="view_izone_finance_config_list" model="ir.ui.view">
+        <field name="name">shopify.finance.config.list</field>
+        <field name="model">shopify.finance.config</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="company_id"/>
+                <field name="adjustment_journal_id"/>
+                <field name="undelivered_policy"/>
+                <field name="auto_post_adjustments"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_izone_finance_config_form" model="ir.ui.view">
+        <field name="name">shopify.finance.config.form</field>
+        <field name="model">shopify.finance.config</field>
+        <field name="arch" type="xml">
+            <form string="iZone Finance Settings">
+                <sheet>
+                    <group>
+                        <group string="General">
+                            <field name="company_id"/>
+                            <field name="adjustment_journal_id"/>
+                            <field name="auto_generate_adjustments"/>
+                            <field name="auto_post_adjustments"/>
+                        </group>
+                        <group string="Undelivered orders / Gift boxes">
+                            <field name="undelivered_policy"/>
+                            <field name="undelivered_auto_evaluate"/>
+                            <field name="gift_box_insufficient_policy"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="A. Paymob discount">
+                            <field name="paymob_discount_account_id"/>
+                        </group>
+                        <group string="B. Paymob commission">
+                            <field name="paymob_commission_account_id"/>
+                            <field name="paymob_clearing_account_id"/>
+                            <field name="paymob_sales_tax_id"/>
+                            <field name="paymob_card_revenue_account_id"/>
+                            <field name="paymob_bank_journal_id"/>
+                            <field name="paymob_bank_account_id"/>
+                            <field name="paymob_transfer_fee_account_id"/>
+                            <field name="paymob_subscription_account_id"/>
+                            <field name="paymob_refund_account_id"/>
+                        </group>
+                        <group string="C. Carrier shipping difference">
+                            <field name="shipping_expense_account_id"/>
+                            <field name="shipping_payable_account_id"/>
+                        </group>
+                        <group string="Historical import">
+                            <field name="historical_sales_journal_id"/>
+                            <field name="historical_sales_account_id"/>
+                            <field name="historical_default_customer_id"/>
+                            <field name="historical_purchase_journal_id"/>
+                            <field name="historical_default_vendor_id"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_izone_finance_config" model="ir.actions.act_window">
+        <field name="name">iZone Finance Settings</field>
+        <field name="res_model">shopify.finance.config</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ===================== Adjustments ===================== -->
+    <record id="view_izone_adjustment_list" model="ir.ui.view">
+        <field name="name">shopify.financial.adjustment.list</field>
+        <field name="model">shopify.financial.adjustment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="category"/>
+                <field name="sale_order_id"/>
+                <field name="external_ref"/>
+                <field name="base_amount" sum="Total"/>
+                <field name="actual_amount" sum="Total"/>
+                <field name="amount" sum="Total"/>
+                <field name="direction" optional="hide"/>
+                <field name="move_id"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state in ('review', 'pending_config')"
+                       decoration-danger="state == 'error'"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_izone_adjustment_form" model="ir.ui.view">
+        <field name="name">shopify.financial.adjustment.form</field>
+        <field name="model">shopify.financial.adjustment</field>
+        <field name="arch" type="xml">
+            <form string="Reconciliation Adjustment">
+                <header>
+                    <button name="action_generate_document" type="object" string="Generate Document"
+                            class="btn-primary" invisible="move_id or state not in ('draft', 'pending_config', 'error')"
+                            groups="account.group_account_invoice"/>
+                    <button name="action_skip" type="object" string="Skip" invisible="move_id"/>
+                    <button name="action_reopen" type="object" string="Reopen"
+                            invisible="move_id or state not in ('skipped', 'review', 'error')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,done"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="idempotency_key"/>
+                            <field name="category"/>
+                            <field name="direction"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="sale_order_id"/>
+                            <field name="invoice_id"/>
+                            <field name="external_ref"/>
+                            <field name="paymob_reconciliation_id"/>
+                            <field name="shipping_cost_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Amounts">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="base_amount"/>
+                            <field name="actual_amount"/>
+                            <field name="amount"/>
+                            <field name="source_date"/>
+                        </group>
+                        <group string="Document">
+                            <field name="proposed_debit_account_id"/>
+                            <field name="proposed_credit_account_id"/>
+                            <field name="move_id"/>
+                            <field name="move_state"/>
+                            <field name="message"/>
+                        </group>
+                    </group>
+                    <group string="Paymob Settlement" invisible="not paymob_reconciliation_id">
+                        <group>
+                            <field name="paymob_gross_payment" readonly="1"/>
+                            <field name="paymob_fee_amount" readonly="1"/>
+                            <field name="paymob_net_settlement" readonly="1"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_izone_adjustment_search" model="ir.ui.view">
+        <field name="name">shopify.financial.adjustment.search</field>
+        <field name="model">shopify.financial.adjustment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="external_ref"/>
+                <filter name="to_process" string="To Process" domain="[('state', 'in', ('draft', 'pending_config', 'error', 'review'))]"/>
+                <group>
+                    <filter name="by_category" string="Category" context="{'group_by': 'category'}"/>
+                    <filter name="by_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_izone_adjustment" model="ir.actions.act_window">
+        <field name="name">Reconciliation Adjustments</field>
+        <field name="res_model">shopify.financial.adjustment</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_to_process': 1}</field>
+    </record>
+
+    <!-- ===================== Paymob reconciliation ===================== -->
+    <record id="view_izone_paymob_recon_list" model="ir.ui.view">
+        <field name="name">shopify.paymob.reconciliation.list</field>
+        <field name="model">shopify.paymob.reconciliation</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="transaction_date"/>
+                <field name="paymob_transaction_ref"/>
+                <field name="merchant_order_ref"/>
+                <field name="sale_order_id"/>
+                <field name="shopify_order_id" optional="hide"/>
+                <field name="original_amount" sum="Total"/>
+                <field name="gross_amount" sum="Total"/>
+                <field name="commission_amount" sum="Total"/>
+                <field name="net_settlement_amount" sum="Total"/>
+                <field name="difference_amount" sum="Total"/>
+                <field name="collected_amount" optional="hide" sum="Total"/>
+                <field name="sync_status" widget="badge"
+                       decoration-success="sync_status in ('matched', 'reconciled')"
+                       decoration-warning="sync_status in ('mismatch', 'pending')"
+                       decoration-danger="sync_status in ('unmatched', 'ambiguous', 'error')"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_izone_paymob_recon_form" model="ir.ui.view">
+        <field name="name">shopify.paymob.reconciliation.form</field>
+        <field name="model">shopify.paymob.reconciliation</field>
+        <field name="arch" type="xml">
+            <form string="Paymob Reconciliation">
+                <header>
+                    <button name="action_rematch" type="object" string="Re-match / Recompute"
+                            invisible="sync_status == 'reconciled'"/>
+                    <button name="action_generate_adjustments" type="object" string="Generate Adjustment Documents"
+                            class="btn-primary" invisible="sync_status not in ('mismatch', 'matched')"
+                            groups="account.group_account_invoice"/>
+                    <field name="sync_status" widget="statusbar" statusbar_visible="pending,matched,mismatch,reconciled"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Paymob">
+                            <field name="name"/>
+                            <field name="idempotency_key"/>
+                            <field name="source"/>
+                            <field name="paymob_transaction_ref"/>
+                            <field name="paymob_order_ref"/>
+                            <field name="merchant_order_ref"/>
+                            <field name="transaction_date"/>
+                            <field name="transaction_type"/>
+                            <field name="transaction_success"/>
+                            <field name="transaction_pending"/>
+                        </group>
+                        <group string="Order">
+                            <field name="sale_order_id" readonly="sync_status == 'reconciled'"/>
+                            <field name="shopify_order_id"/>
+                            <field name="match_reason"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="original_amount"/>
+                            <field name="paymob_order_amount"/>
+                            <field name="paymob_discount_amount"/>
+                            <field name="paymob_caf_amount"/>
+                            <field name="gross_amount"/>
+                            <field name="commission_amount"/>
+                            <field name="net_settlement_amount"/>
+                            <field name="difference_amount"/>
+                            <field name="collected_amount" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="message" readonly="1"/>
+                    <notebook>
+                        <page string="Adjustments">
+                            <field name="adjustment_ids" readonly="1"/>
+                        </page>
+                        <page string="Raw payload">
+                            <field name="raw_payload" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_izone_paymob_recon" model="ir.actions.act_window">
+        <field name="name">Paymob Reconciliation</field>
+        <field name="res_model">shopify.paymob.reconciliation</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ===================== Shipping cost lines ===================== -->
+    <record id="view_izone_ship_cost_list" model="ir.ui.view">
+        <field name="name">shopify.shipping.cost.line.list</field>
+        <field name="model">shopify.shipping.cost.line</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="carrier"/>
+                <field name="shipment_ref"/>
+                <field name="order_ref" optional="hide"/>
+                <field name="sale_order_id"/>
+                <field name="expected_shipping" readonly="state == 'adjusted'" sum="Total"/>
+                <field name="actual_shipping" readonly="state == 'adjusted'" sum="Total"/>
+                <field name="difference" sum="Total"/>
+                <field name="adjustment_id"/>
+                <field name="state" widget="badge"/>
+                <field name="idempotency_key" column_invisible="1"/>
+                <field name="name" column_invisible="1"/>
+                <field name="currency_id" column_invisible="1"/>
+                <button name="action_reconcile" type="object" string="Reconcile" icon="fa-refresh"
+                        invisible="state == 'adjusted'"/>
+                <button name="action_generate_adjustment" type="object" string="Generate" icon="fa-file-text-o"
+                        invisible="state != 'diff'" groups="account.group_account_invoice"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_izone_ship_cost" model="ir.actions.act_window">
+        <field name="name">Carrier Shipping Costs</field>
+        <field name="res_model">shopify.shipping.cost.line</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- ===================== Historical import ===================== -->
+    <record id="view_izone_hist_batch_form" model="ir.ui.view">
+        <field name="name">shopify.historical.import.batch.form</field>
+        <field name="model">shopify.historical.import.batch</field>
+        <field name="arch" type="xml">
+            <form string="Historical Import">
+                <header>
+                    <button name="action_run" type="object" string="Run" class="btn-primary"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="kind"/>
+                            <field name="source_system"/>
+                            <field name="period_filter"/>
+                            <field name="dry_run"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="source_file" filename="source_filename"/>
+                            <field name="source_filename" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="report" readonly="1"/>
+                    <notebook>
+                        <page string="Lines">
+                            <field name="line_ids" readonly="1">
+                                <list>
+                                    <field name="line_no"/>
+                                    <field name="source_ref"/>
+                                    <field name="date"/>
+                                    <field name="period"/>
+                                    <field name="amount" sum="Total"/>
+                                    <field name="state"/>
+                                    <field name="move_id"/>
+                                    <field name="message"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Summary (JSON)">
+                            <field name="summary_json" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_izone_hist_batch_list" model="ir.ui.view">
+        <field name="name">shopify.historical.import.batch.list</field>
+        <field name="model">shopify.historical.import.batch</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="kind"/>
+                <field name="source_system"/>
+                <field name="period_filter"/>
+                <field name="dry_run"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_izone_hist_batch" model="ir.actions.act_window">
+        <field name="name">Historical Imports</field>
+        <field name="res_model">shopify.historical.import.batch</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ===================== Closing inventory ===================== -->
+    <record id="view_izone_close_inv_form" model="ir.ui.view">
+        <field name="name">shopify.closing.inventory.batch.form</field>
+        <field name="model">shopify.closing.inventory.batch</field>
+        <field name="arch" type="xml">
+            <form string="Closing Inventory">
+                <header>
+                    <button name="action_dry_run" type="object" string="Dry Run" class="btn-primary"
+                            invisible="state == 'applied'"/>
+                    <button name="action_apply" type="object" string="Apply Adjustments"
+                            invisible="state != 'planned'" groups="stock.group_stock_manager"
+                            confirm="Apply the reviewed inventory adjustments? This posts stock moves."/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="location_id"/>
+                            <field name="count_date"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="source_file" filename="source_filename"/>
+                            <field name="source_filename" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="report" readonly="1"/>
+                    <field name="line_ids" readonly="1">
+                        <list>
+                            <field name="line_no"/>
+                            <field name="sku"/>
+                            <field name="product_id"/>
+                            <field name="odoo_qty"/>
+                            <field name="counted_qty"/>
+                            <field name="adjustment_qty" sum="Total"/>
+                            <field name="status"/>
+                            <field name="message"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_izone_close_inv_list" model="ir.ui.view">
+        <field name="name">shopify.closing.inventory.batch.list</field>
+        <field name="model">shopify.closing.inventory.batch</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="location_id"/>
+                <field name="count_date"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_izone_close_inv" model="ir.actions.act_window">
+        <field name="name">Closing Inventory</field>
+        <field name="res_model">shopify.closing.inventory.batch</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ===================== Product / Sale order ===================== -->
+    <record id="view_product_template_form_izone_gift_box" model="ir.ui.view">
+        <field name="name">product.template.form.izone.gift.box</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Gift Box" name="izone_gift_box">
+                    <group>
+                        <field name="izone_is_gift_box"/>
+                    </group>
+                    <field name="izone_gift_box_component_ids" invisible="not izone_is_gift_box">
+                        <list editable="bottom">
+                            <field name="component_product_id"/>
+                            <field name="quantity"/>
+                            <field name="uom_id"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_order_form_izone_finance" model="ir.ui.view">
+        <field name="name">sale.order.form.izone.finance</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_izone_adjustments" type="object" class="oe_stat_button"
+                        icon="fa-balance-scale" invisible="izone_adjustment_count == 0">
+                    <field name="izone_adjustment_count" widget="statinfo" string="Reconciliation"/>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="izone_shipment_outcome" readonly="1" invisible="not izone_shipment_outcome"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ===================== Menus ===================== -->
+    <menuitem id="menu_izone_finance_root" name="Finance &amp; Reconciliation"
+              parent="custom_odoo_shopify_connector.menu_shopify_root" sequence="60"/>
+    <menuitem id="menu_izone_paymob_recon" name="Paymob Reconciliation"
+              parent="menu_izone_finance_root" action="action_izone_paymob_recon" sequence="10"/>
+    <menuitem id="menu_izone_ship_cost" name="Carrier Shipping Costs"
+              parent="menu_izone_finance_root" action="action_izone_ship_cost" sequence="20"/>
+    <menuitem id="menu_izone_adjustment" name="Adjustments / Credit Notes"
+              parent="menu_izone_finance_root" action="action_izone_adjustment" sequence="30"/>
+    <menuitem id="menu_izone_hist_batch" name="Historical Imports"
+              parent="menu_izone_finance_root" action="action_izone_hist_batch" sequence="40"/>
+    <menuitem id="menu_izone_close_inv" name="Closing Inventory"
+              parent="menu_izone_finance_root" action="action_izone_close_inv" sequence="50"/>
+    <menuitem id="menu_izone_finance_config" name="iZone Finance Settings"
+              parent="custom_odoo_shopify_connector.menu_shopify_configuration"
+              action="action_izone_finance_config" sequence="90"/>
+</odoo>

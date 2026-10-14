@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_shopify_paymob_payout_list" model="ir.ui.view">
+        <field name="name">shopify.paymob.payout.list</field>
+        <field name="model">shopify.paymob.payout</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="paymob_transfer_id"/>
+                <field name="cutoff_at"/>
+                <field name="status"/>
+                <field name="bank_name"/>
+                <field name="masked_account"/>
+                <field name="transaction_count"/>
+                <field name="amount_gross"/>
+                <field name="amount_fees"/>
+                <field name="amount_refund"/>
+                <field name="transfer_fee"/>
+                <field name="amount_net"/>
+                <field name="unexplained_difference"/>
+                <field name="account_move_id"/>
+                <field name="needs_review"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_shopify_paymob_payout_form" model="ir.ui.view">
+        <field name="name">shopify.paymob.payout.form</field>
+        <field name="model">shopify.paymob.payout</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="paymob_transfer_id"/>
+                            <field name="status"/>
+                            <field name="cutoff_at"/>
+                            <field name="paymob_created_at"/>
+                            <field name="bank_name"/>
+                            <field name="masked_account"/>
+                            <field name="bank_account_paymob_id"/>
+                        </group>
+                        <group>
+                            <field name="amount_gross"/>
+                            <field name="amount_fees"/>
+                            <field name="amount_refund"/>
+                            <field name="amount_chargeback"/>
+                            <field name="transfer_fee"/>
+                            <field name="amount_subscription"/>
+                            <field name="amount_net"/>
+                            <field name="calculated_net"/>
+                            <field name="unexplained_difference"/>
+                            <field name="account_move_id"/>
+                            <field name="needs_review"/>
+                            <field name="review_reason"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list>
+                            <field name="paymob_transaction_id"/>
+                            <field name="sale_order_id"/>
+                            <field name="shopify_order_name"/>
+                            <field name="shopify_order_id"/>
+                            <field name="membership_class"/>
+                            <field name="accounting_classification"/>
+                            <field name="settlement_base"/>
+                            <field name="discount_amount"/>
+                            <field name="fee_amount"/>
+                            <field name="is_refund"/>
+                            <field name="is_chargeback"/>
+                            <field name="resolution"/>
+                            <field name="resolution_reason"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shopify_paymob_payout" model="ir.actions.act_window">
+        <field name="name">Paymob Payouts</field>
+        <field name="res_model">shopify.paymob.payout</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_shopify_paymob_payout" name="Paymob Payouts"
+              parent="menu_izone_finance_root" action="action_shopify_paymob_payout" sequence="15"/>
+</odoo>

@@ -1,0 +1,16 @@
+STATUS: PASS
+DOCUMENTS_UPDATED: paymob_user_guide_en.html/.pdf ; paymob_user_guide_ar.html/.pdf ; PAYMOB_USER_GUIDE.md pointer ; SUPERSEDED markers on 20260929 docs/screenshots
+LANGUAGES_UPDATED: English, Arabic
+OLD_SCREENSHOTS_REPLACED: Marked superseded under evidence/20260929 (kept as historical UAT evidence); not deleted
+NEW_SCREENSHOTS_CREATED: 00_formula_card, 01_sale_order_payment_refunds, 02_invoice_paymob_settlement, 02b_invoice_settlement_closeup, 03_paymob_reconciliation, 04_commission_accounting, 05_traceability_invoice_to_recon, 05b_opened_reconciliation
+SALE_ORDER_SCREENSHOT: screenshots/01_sale_order_payment_refunds.png (S00969 Payment & Refunds 1000/25/975)
+INVOICE_SCREENSHOT: screenshots/02_invoice_paymob_settlement.png (+ 02b close-up) INV/2026/01554
+RECONCILIATION_SCREENSHOT: screenshots/03_paymob_reconciliation.png (recon 132 Reconciled Diff 0)
+ACCOUNTING_SCREENSHOT: screenshots/04_commission_accounting.png (25 EGP Paymob fee expense)
+TRACEABILITY_SCREENSHOT: screenshots/05_traceability_invoice_to_recon.png (+ 05b opened)
+SCENARIOS_DOCUMENTED: A–I (normal, fee already known, order not found, ambiguous, failed/pending/refund/void, late order, zero collection, rounding, partial payments)
+PARTIAL_PAYMENT_NOTE_INCLUDED: Yes — each txn checked alone vs full order; not auto-merged
+BEGINNER_FRIENDLY_REVIEW: Yes — short sentences, screen names, numbered steps, no model/field code names in user guide
+PRODUCTION_CHANGED: False
+EVIDENCE_PATHS: /opt/odoo/training-uat/evidence/20260930/docs/
+REMAINING_DOCUMENTATION_GAPS: Menu path wording may vary slightly by user access rights; partial-payment company policy still needs Finance confirmation for posting rules; older Arabic PDF (20260929) superseded but retained

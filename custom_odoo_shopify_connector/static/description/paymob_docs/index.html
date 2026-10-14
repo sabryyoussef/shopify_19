@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Paymob Documentation Index — Module 19.0.1.9.18</title>
+<style>
+  :root {
+    --ink: #1a2332;
+    --muted: #516174;
+    --brand: #0b3d5c;
+    --accent: #1f6f8b;
+    --ok: #1f7a45;
+    --line: #d5e3ec;
+    --card: #ffffff;
+    --bg: #f3f7fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at top left, #e7f3f8 0%, transparent 42%),
+      linear-gradient(180deg, #f7fbfd 0%, var(--bg) 100%);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
+  header {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px 28px 22px;
+    box-shadow: 0 10px 30px rgba(11, 61, 92, 0.06);
+  }
+  .badge {
+    display: inline-block;
+    background: var(--brand);
+    color: #fff;
+    font-family: system-ui, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    padding: 6px 12px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(1.7rem, 3vw, 2.2rem);
+    color: var(--brand);
+  }
+  .lead { margin: 0; color: var(--muted); font-size: 1.05rem; }
+  .example {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #eef8f1;
+    border: 1px solid #bfe3cb;
+    color: #164a2c;
+    font-family: system-ui, sans-serif;
+    font-size: 0.95rem;
+  }
+  h2 {
+    margin: 34px 0 14px;
+    color: var(--brand);
+    font-size: 1.35rem;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 6px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+  }
+  a.card {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 18px 16px;
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  a.card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: 0 12px 24px rgba(31, 111, 139, 0.12);
+  }
+  a.card .kicker {
+    font-family: system-ui, sans-serif;
+    font-size: 12px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+  a.card strong {
+    display: block;
+    font-size: 1.08rem;
+    color: var(--brand);
+    margin-bottom: 6px;
+  }
+  a.card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .shot {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .shot img {
+    display: block;
+    width: 100%;
+    height: 180px;
+    object-fit: cover;
+    object-position: top;
+    background: #eef2f5;
+    border-bottom: 1px solid var(--line);
+  }
+  .shot .meta { padding: 12px 14px 14px; }
+  .shot .meta strong {
+    display: block;
+    color: var(--brand);
+    margin-bottom: 4px;
+    font-size: 0.98rem;
+  }
+  .shot .meta span {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .shot a {
+    color: var(--accent);
+    font-family: system-ui, sans-serif;
+    font-size: 0.88rem;
+  }
+  .list {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 8px 0;
+  }
+  .list a {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    text-decoration: none;
+    color: var(--brand);
+    border-top: 1px solid var(--line);
+    font-family: system-ui, sans-serif;
+    font-size: 0.95rem;
+  }
+  .list a:first-child { border-top: 0; }
+  .list a:hover { background: #f4fafc; }
+  .list a span { color: var(--muted); }
+  footer {
+    margin-top: 36px;
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-family: system-ui, sans-serif;
+  }
+  .ar-note { direction: rtl; font-family: "Noto Naskh Arabic", "Amiri", Georgia, serif; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge">Module 19.0.1.9.18 · Training documentation</div>
+      <h1>Paymob Payments — Documentation Index</h1>
+      <p class="lead">
+        Simple guides and screenshots for finance / operations users.
+        Start with the language you prefer, then open the screenshots if you need a visual walkthrough.
+      </p>
+      <div class="example">
+        Main example used everywhere:
+        Customer pays <strong>1,000 EGP</strong> ·
+        Paymob fee <strong>25 EGP</strong> ·
+        Net settlement <strong>975 EGP</strong>
+        &nbsp;→&nbsp; <strong>1,000 = 975 + 25</strong>
+      </div>
+    </header>
+
+    <h2>User guides</h2>
+    <div class="grid">
+      <a class="card" href="paymob_user_guide_en.html">
+        <div class="kicker">English · HTML</div>
+        <strong>Open English guide</strong>
+        <p>Beginner-friendly walkthrough with screenshots and common scenarios.</p>
+      </a>
+      <a class="card" href="paymob_user_guide_en.pdf">
+        <div class="kicker">English · PDF</div>
+        <strong>Download English PDF</strong>
+        <p>Printable version of the English user guide.</p>
+      </a>
+      <a class="card" href="paymob_user_guide_ar.html">
+        <div class="kicker">العربية · HTML</div>
+        <strong class="ar-note">افتح الدليل بالعربية</strong>
+        <p class="ar-note">شرح بسيط للمالية والعمليات مع الصور والسيناريوهات.</p>
+      </a>
+      <a class="card" href="paymob_user_guide_ar.pdf">
+        <div class="kicker">العربية · PDF</div>
+        <strong class="ar-note">تحميل النسخة PDF بالعربية</strong>
+        <p class="ar-note">نسخة جاهزة للطباعة من الدليل العربي.</p>
+      </a>
+    </div>
+
+    <h2>Key screenshots</h2>
+    <div class="shots">
+      <div class="shot">
+        <a href="screenshots/00_formula_card.png"><img src="screenshots/00_formula_card.png" alt="Gross Fee Net formula"/></a>
+        <div class="meta">
+          <strong>Formula card</strong>
+          <span>Gross = Net + Fee · 1,000 = 975 + 25</span><br/>
+          <a href="screenshots/00_formula_card.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/01_sale_order_payment_refunds.png"><img src="screenshots/01_sale_order_payment_refunds.png" alt="Sale Order Payment and Refunds"/></a>
+        <div class="meta">
+          <strong>1. Sale Order</strong>
+          <span>Payment &amp; Refunds: Gross / Fee / Net</span><br/>
+          <a href="screenshots/01_sale_order_payment_refunds.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/02_invoice_paymob_settlement.png"><img src="screenshots/02_invoice_paymob_settlement.png" alt="Customer Invoice Paymob Settlement"/></a>
+        <div class="meta">
+          <strong>2. Customer Invoice</strong>
+          <span>Paymob Settlement + Reconciliation button</span><br/>
+          <a href="screenshots/02_invoice_paymob_settlement.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/02b_invoice_settlement_closeup.png"><img src="screenshots/02b_invoice_settlement_closeup.png" alt="Invoice settlement close-up"/></a>
+        <div class="meta">
+          <strong>2b. Invoice close-up</strong>
+          <span>Gross 1,000 · Fee 25 · Net 975</span><br/>
+          <a href="screenshots/02b_invoice_settlement_closeup.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/03_paymob_reconciliation.png"><img src="screenshots/03_paymob_reconciliation.png" alt="Paymob Reconciliation"/></a>
+        <div class="meta">
+          <strong>3. Paymob Reconciliation</strong>
+          <span>Reconciled · Difference 0</span><br/>
+          <a href="screenshots/03_paymob_reconciliation.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/04_commission_accounting.png"><img src="screenshots/04_commission_accounting.png" alt="Paymob fee accounting entry"/></a>
+        <div class="meta">
+          <strong>4. Accounting / fee entry</strong>
+          <span>25 EGP Paymob fee expense</span><br/>
+          <a href="screenshots/04_commission_accounting.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/05_traceability_invoice_to_recon.png"><img src="screenshots/05_traceability_invoice_to_recon.png" alt="Traceability from invoice"/></a>
+        <div class="meta">
+          <strong>5. Traceability</strong>
+          <span>Invoice → Paymob Reconciliation</span><br/>
+          <a href="screenshots/05_traceability_invoice_to_recon.png">Open full image</a>
+        </div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/05b_opened_reconciliation.png"><img src="screenshots/05b_opened_reconciliation.png" alt="Opened reconciliation"/></a>
+        <div class="meta">
+          <strong>5b. After clicking the button</strong>
+          <span>Opened payment record</span><br/>
+          <a href="screenshots/05b_opened_reconciliation.png">Open full image</a>
+        </div>
+      </div>
+    </div>
+
+    <h2>Other files</h2>
+    <div class="list">
+      <a href="DOCUMENTATION_STATUS.txt">Documentation status report <span>TXT</span></a>
+      <a href="screenshots/">Annotated screenshots folder <span>DIR</span></a>
+      <a href="screenshots_raw/">Raw screenshots (before annotation) <span>DIR</span></a>
+    </div>
+
+    <footer>
+      Training evidence only · Production not changed · Path:
+      <code>/opt/odoo/training-uat/evidence/20260930/docs/</code>
+    </footer>
+  </div>
+</body>
+</html>

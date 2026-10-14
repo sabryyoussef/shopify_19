@@ -11,8 +11,48 @@
                         string="Refund on Shopify"
                         class="btn-secondary"
                         invisible="move_type != 'out_refund' or state != 'posted' or payment_state != 'paid' or shopify_refunded"/>
+                <button name="action_open_paymob_reconciliation"
+                        type="object"
+                        string="Paymob Reconciliation"
+                        class="btn-secondary"
+                        invisible="not paymob_reconciliation_id"/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="Paymob Settlement" invisible="not paymob_has_settlement"
+                       name="paymob_settlement_group">
+                    <group>
+                        <field name="paymob_has_settlement" invisible="1"/>
+                        <field name="paymob_sale_order_id" readonly="1"/>
+                        <field name="paymob_reconciliation_id" readonly="1"/>
+                        <field name="shopify_adjustment_id" readonly="1"
+                                  invisible="not shopify_adjustment_id"/>
+                        <field name="shopify_adjustment_key" readonly="1"
+                                  invisible="not shopify_adjustment_key"
+                                  groups="base.group_no_one"/>
+                    </group>
+                    <group>
+                        <field name="paymob_gross_payment" readonly="1"/>
+                        <field name="paymob_discount_amount" readonly="1"/>
+                        <field name="paymob_caf_amount" readonly="1"/>
+                        <field name="paymob_fee_amount" readonly="1"/>
+                        <field name="paymob_net_settlement" readonly="1"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Optional columns on customer invoice list -->
+    <record id="view_account_invoice_tree_paymob_settlement" model="ir.ui.view">
+        <field name="name">account.invoice.list.paymob.settlement</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_invoice_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="paymob_gross_payment" optional="hide" string="Paymob Gross"/>
+                <field name="paymob_fee_amount" optional="hide" string="Paymob Fee"/>
+                <field name="paymob_net_settlement" optional="hide" string="Paymob Net"/>
             </xpath>
         </field>
     </record>
 </odoo>
-

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iZone reconciliation jobs. Created INACTIVE: enable only after the
+     finance configuration has been reviewed (see docs/izone-finance). -->
+<odoo noupdate="1">
+    <record id="ir_cron_izone_paymob_reconciliation" model="ir.cron">
+        <field name="name">iZone: Reconcile Paymob transactions (from Paymob mirror)</field>
+        <field name="model_id" ref="custom_odoo_shopify_connector.model_shopify_paymob_reconciliation"/>
+        <field name="state">code</field>
+        <field name="code">model.cron_sync_from_paymob_mirror()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+        <field name="active">False</field>
+    </record>
+    <record id="ir_cron_izone_undelivered_shipping" model="ir.cron">
+        <field name="name">iZone: Evaluate undelivered orders shipping treatment</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="state">code</field>
+        <field name="code">model.cron_izone_evaluate_undelivered()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">False</field>
+    </record>
+</odoo>

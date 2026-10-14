@@ -1,0 +1,439 @@
+# -*- coding: utf-8 -*-
+"""Carrier (Bosta) shipping cost reconciliation and undelivered-order
+shipping treatment (Requirement 4).
+
+No Bosta API/webhook contract exists in the repository or server config, so
+actual carrier fees enter through ``record_actual_shipping_cost`` (internal
+API) or the carrier statement CSV import (dry-run by default). Shipment
+outcomes reuse the existing Posta event fields and Shopify
+``shipment_status`` on sale.order.
+"""
+import csv
+import io
+import json
+import logging
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+
+from ..services import izone_finance_core as core
+
+_logger = logging.getLogger(__name__)
+
+OUTCOME_SELECTION = [
+    (core.OUTCOME_DELIVERED, "Delivered"),
+    (core.OUTCOME_CANCELLED, "Cancelled"),
+    (core.OUTCOME_REJECTED, "Rejected"),
+    (core.OUTCOME_RETURNED, "Returned"),
+    (core.OUTCOME_FAILED, "Failed attempt"),
+    (core.OUTCOME_IN_PROGRESS, "In progress"),
+    (core.OUTCOME_UNKNOWN, "Unknown"),
+]
+
+
+class SaleOrderLine(models.Model):
+    _inherit = "sale.order.line"
+
+    def _izone_is_delivery_line(self):
+        self.ensure_one()
+        if "is_delivery" in self._fields and self.is_delivery:
+            return True
+        store = self.order_id.shopify_instance_id
+        return bool(store and store.delivery_product_id and self.product_id == store.delivery_product_id)
+
+
+class SaleOrder(models.Model):
+    _inherit = "sale.order"
+
+    izone_shipment_outcome = fields.Selection(
+        OUTCOME_SELECTION,
+        string="Shipment Outcome",
+        compute="_compute_izone_shipment_outcome",
+        store=True,
+        index=True,
+        help="Normalized outcome from Posta shipment/collection status, Shopify "
+        "shipment_status and order cancellation.",
+    )
+    izone_adjustment_ids = fields.One2many(
+        "shopify.financial.adjustment", "sale_order_id", string="Reconciliation Adjustments"
+    )
+    izone_adjustment_count = fields.Integer(compute="_compute_izone_adjustment_count")
+
+    @api.depends(
+        "state",
+        "posta_shipment_status",
+        "posta_cod_collection_status",
+        "shopify_shipment_status",
+    )
+    def _compute_izone_shipment_outcome(self):
+        for order in self:
+            statuses = [
+                order.posta_shipment_status,
+                order.posta_cod_collection_status
+                if order.posta_cod_collection_status in ("returned", "failed", "not_collected")
+                else False,
+                order.shopify_shipment_status,
+            ]
+            if order.state == "cancel":
+                statuses.append("cancelled")
+            order.izone_shipment_outcome = core.normalize_shipment_outcome(*statuses)
+
+    def _compute_izone_adjustment_count(self):
+        for order in self:
+            order.izone_adjustment_count = len(order.izone_adjustment_ids)
+
+    def action_view_izone_adjustments(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Reconciliation Adjustments"),
+            "res_model": "shopify.financial.adjustment",
+            "view_mode": "list,form",
+            "domain": [("sale_order_id", "=", self.id)],
+        }
+
+    # ------------------------------------------------------------------
+    # Undelivered shipping treatment
+    # ------------------------------------------------------------------
+    def _izone_invoiced_shipping(self):
+        """(invoiced shipping total, already credited shipping total)."""
+        self.ensure_one()
+        invoiced = credited = 0.0
+        for move in self.invoice_ids.filtered(lambda m: m.state == "posted"):
+            for line in move.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
+                if not any(sl._izone_is_delivery_line() for sl in line.sale_line_ids):
+                    continue
+                if move.move_type == "out_invoice":
+                    invoiced += line.price_total
+                elif move.move_type == "out_refund":
+                    credited += line.price_total
+        # Credit notes created outside sale-line linkage (Shopify refund
+        # "Shipping refund" lines, or our own undelivered credit notes).
+        refunds = self.env["account.move"].sudo().search(
+            [
+                ("move_type", "=", "out_refund"),
+                ("invoice_origin", "=", self.name),
+                ("state", "in", ("draft", "posted")),
+            ]
+        )
+        store_delivery = self.shopify_instance_id.delivery_product_id
+        for move in refunds:
+            for line in move.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
+                if line.sale_line_ids:
+                    continue  # already counted above
+                if (store_delivery and line.product_id == store_delivery) or (
+                    line.name or ""
+                ).lower().startswith(("shipping refund", "shipping reversal")):
+                    credited += line.price_total
+        return core.round_money(invoiced), core.round_money(credited)
+
+    def _izone_is_collected(self):
+        self.ensure_one()
+        if self.posta_cod_collection_status == "collected":
+            return True
+        return any(
+            m.payment_state in ("paid", "in_payment", "partial")
+            for m in self.invoice_ids
+            if m.move_type == "out_invoice" and m.state == "posted"
+        )
+
+    def _izone_evaluate_undelivered_shipping(self, config=None):
+        """Apply the configured undelivered-shipping treatment (idempotent)."""
+        Adjustment = self.env["shopify.financial.adjustment"]
+        results = {}
+        for order in self:
+            cfg = config or self.env["shopify.finance.config"]._get_for_company(order.company_id)
+            if not cfg:
+                results[order.id] = {"action": "none", "reason": "not_configured"}
+                continue
+            invoiced, credited = order._izone_invoiced_shipping()
+            has_posted_invoice = any(
+                m.state == "posted" and m.move_type == "out_invoice" for m in order.invoice_ids
+            )
+            decision = core.undelivered_shipping_treatment(
+                order.izone_shipment_outcome,
+                invoiced,
+                has_posted_invoice,
+                existing_shipping_credit=credited,
+                collected=order._izone_is_collected(),
+                policy=cfg.undelivered_policy,
+            )
+            results[order.id] = decision
+            if decision["action"] == "none":
+                continue
+            key = core.make_idempotency_key("undelivered", "shipping", order.id)
+            adjustment = Adjustment._upsert(
+                {
+                    "name": _("Undelivered shipping %s") % order.name,
+                    "idempotency_key": key,
+                    "category": core.CAT_UNDELIVERED_SHIPPING,
+                    "direction": decision["action"] if decision["action"] == core.POLICY_DRAFT_CREDIT_NOTE else "flag",
+                    "state": "draft" if decision["action"] == core.POLICY_DRAFT_CREDIT_NOTE else "review",
+                    "company_id": order.company_id.id,
+                    "currency_id": order.currency_id.id,
+                    "sale_order_id": order.id,
+                    "external_ref": order.posta_tracking_ref or order.shopify_shipment_tracking_number or False,
+                    "base_amount": invoiced,
+                    "actual_amount": credited,
+                    "amount": decision["amount"],
+                    "message": _("Outcome %(o)s: %(r)s") % {"o": order.izone_shipment_outcome, "r": decision["reason"]},
+                }
+            )
+            if decision["action"] == core.POLICY_DRAFT_CREDIT_NOTE and adjustment.state == "draft":
+                adjustment.action_generate_document()
+        return results
+
+    def write(self, vals):
+        res = super().write(vals)
+        watched = {"state", "posta_shipment_status", "posta_cod_collection_status", "shopify_shipment_status"}
+        if watched.intersection(vals) and not self.env.context.get("izone_skip_undelivered_eval"):
+            self._izone_auto_evaluate_undelivered()
+        return res
+
+    def _izone_auto_evaluate_undelivered(self):
+        orders = self.filtered(lambda o: o.izone_shipment_outcome in core.TERMINAL_UNDELIVERED)
+        for order in orders:
+            cfg = self.env["shopify.finance.config"]._get_for_company(order.company_id)
+            if not cfg or not cfg.undelivered_auto_evaluate:
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    order.with_context(izone_skip_undelivered_eval=True)._izone_evaluate_undelivered_shipping(cfg)
+            except Exception:
+                # Never break Posta webhooks / Shopify sync because of the
+                # review helper; the daily cron re-evaluates.
+                _logger.exception("Undelivered shipping evaluation failed for %s", order.name)
+
+    @api.model
+    def cron_izone_evaluate_undelivered(self, limit=1000):
+        orders = self.search(
+            [("izone_shipment_outcome", "in", list(core.TERMINAL_UNDELIVERED))],
+            limit=limit,
+            order="write_date desc",
+        )
+        return orders._izone_evaluate_undelivered_shipping()
+
+
+class ShopifyShippingCostLine(models.Model):
+    _name = "shopify.shipping.cost.line"
+    _description = "Carrier Shipping Cost (actual vs expected)"
+    _order = "id desc"
+
+    name = fields.Char(required=True)
+    idempotency_key = fields.Char(required=True, index=True, copy=False, readonly=True)
+    carrier = fields.Char(required=True, default="bosta", index=True)
+    shipment_ref = fields.Char(string="Shipment / Tracking Ref", required=True, index=True)
+    order_ref = fields.Char(string="Order Reference")
+    statement_ref = fields.Char()
+    statement_date = fields.Date()
+    company_id = fields.Many2one(
+        "res.company", required=True, default=lambda self: self.env.company, index=True
+    )
+    currency_id = fields.Many2one(
+        "res.currency", default=lambda self: self.env.company.currency_id
+    )
+    sale_order_id = fields.Many2one("sale.order", index=True, ondelete="set null")
+    expected_shipping = fields.Monetary(
+        currency_field="currency_id",
+        help="Defaults to the untaxed shipping charged on the sale order; editable "
+        "until the adjustment document is generated.",
+    )
+    actual_shipping = fields.Monetary(currency_field="currency_id")
+    difference = fields.Monetary(
+        currency_field="currency_id", compute="_compute_difference", store=True
+    )
+    state = fields.Selection(
+        [
+            ("draft", "Draft"),
+            ("unmatched", "Order Not Found"),
+            ("no_diff", "No Difference"),
+            ("diff", "Difference"),
+            ("adjusted", "Adjustment Generated"),
+        ],
+        default="draft",
+        required=True,
+        index=True,
+    )
+    adjustment_id = fields.Many2one("shopify.financial.adjustment", readonly=True, copy=False)
+    raw_payload = fields.Text()
+    message = fields.Char()
+
+    _idempotency_key_uniq = models.Constraint(
+        "unique(idempotency_key)",
+        "This carrier shipment cost was already recorded.",
+    )
+
+    @api.depends("expected_shipping", "actual_shipping")
+    def _compute_difference(self):
+        for rec in self:
+            rec.difference = core.round_money((rec.actual_shipping or 0.0) - (rec.expected_shipping or 0.0))
+
+    @api.model
+    def _find_order(self, shipment_ref, order_ref=None):
+        SaleOrder = self.env["sale.order"].sudo()
+        orders = SaleOrder.browse()
+        if shipment_ref:
+            orders = SaleOrder.search(
+                [
+                    "|",
+                    ("posta_tracking_ref", "=", shipment_ref),
+                    ("shopify_shipment_tracking_number", "=", shipment_ref),
+                ],
+                limit=2,
+            )
+            Picking = self.env["stock.picking"].sudo()
+            if not orders and "sale_id" in Picking._fields and "carrier_tracking_ref" in Picking._fields:
+                pickings = Picking.search(
+                    [("carrier_tracking_ref", "=", shipment_ref), ("sale_id", "!=", False)], limit=2
+                )
+                orders = pickings.mapped("sale_id")
+        if not orders and order_ref:
+            ref = str(order_ref).strip().lstrip("#")
+            orders = SaleOrder.search(
+                ["|", "|", ("name", "=", ref), ("name", "=", "#" + ref), ("shopify_order_id", "=", ref)],
+                limit=2,
+            )
+        return orders if len(orders) == 1 else SaleOrder.browse()
+
+    @api.model
+    def _expected_for_order(self, order):
+        return core.round_money(
+            sum(l.price_subtotal for l in order.order_line if l._izone_is_delivery_line())
+        )
+
+    @api.model
+    def record_actual_shipping_cost(self, values):
+        """Idempotently record one carrier fee (keys: shipment_ref, actual_fee,
+        carrier, order_ref, statement_ref, statement_date, expected_fee, raw)."""
+        shipment_ref = str(values.get("shipment_ref") or "").strip()
+        if not shipment_ref:
+            raise UserError(_("Shipment / tracking reference is required."))
+        carrier = str(values.get("carrier") or "bosta").strip().lower()
+        key = core.make_idempotency_key("carrier", carrier, shipment_ref)
+        rec = self.sudo().search([("idempotency_key", "=", key)], limit=1)
+        vals = {
+            "actual_shipping": core.round_money(values.get("actual_fee")),
+            "order_ref": values.get("order_ref") or False,
+            "statement_ref": values.get("statement_ref") or False,
+            "statement_date": core.parse_date(values.get("statement_date")) or False,
+            "raw_payload": json.dumps(values.get("raw") or {}, default=str)[:8000],
+        }
+        if rec:
+            if rec.state == "adjusted":
+                return rec
+            rec.write(vals)
+        else:
+            vals.update(
+                {
+                    "name": "%s %s" % (carrier.upper(), shipment_ref),
+                    "idempotency_key": key,
+                    "carrier": carrier,
+                    "shipment_ref": shipment_ref,
+                }
+            )
+            rec = self.sudo().create(vals)
+        if values.get("expected_fee") not in (None, ""):
+            rec.expected_shipping = core.round_money(values.get("expected_fee"))
+        rec._reconcile()
+        return rec
+
+    def _reconcile(self):
+        Adjustment = self.env["shopify.financial.adjustment"]
+        for rec in self:
+            if rec.state == "adjusted":
+                continue
+            order = rec.sale_order_id or rec._find_order(rec.shipment_ref, rec.order_ref)
+            if not order:
+                rec.write({"state": "unmatched", "message": _("No unique sale order for this shipment.")})
+                continue
+            vals = {"sale_order_id": order.id, "currency_id": order.currency_id.id}
+            if not rec.expected_shipping:
+                vals["expected_shipping"] = self._expected_for_order(order)
+            rec.write(vals)
+            selected = core.select_adjustments(
+                expected_shipping=rec.expected_shipping, actual_shipping=rec.actual_shipping
+            )
+            if not selected:
+                rec.write({"state": "no_diff", "message": False})
+                continue
+            item = selected[0]
+            adjustment = Adjustment._upsert(
+                {
+                    "name": _("Shipping difference %s") % rec.name,
+                    "idempotency_key": core.make_idempotency_key("shipping", rec.carrier, rec.shipment_ref),
+                    "category": core.CAT_SHIPPING_DIFF,
+                    "direction": item["direction"],
+                    "state": "draft",
+                    "company_id": rec.company_id.id,
+                    "currency_id": rec.currency_id.id,
+                    "sale_order_id": order.id,
+                    "external_ref": rec.shipment_ref,
+                    "shipping_cost_id": rec.id,
+                    "base_amount": item["base"],
+                    "actual_amount": item["actual"],
+                    "amount": item["amount"],
+                    "source_date": rec.statement_date or False,
+                }
+            )
+            rec.write(
+                {
+                    "adjustment_id": adjustment.id,
+                    "state": "adjusted" if adjustment.move_id else "diff",
+                    "message": False,
+                }
+            )
+
+    def action_reconcile(self):
+        self._reconcile()
+        return True
+
+    def action_generate_adjustment(self):
+        self.mapped("adjustment_id").action_generate_document()
+        for rec in self:
+            if rec.adjustment_id.move_id:
+                rec.state = "adjusted"
+        return True
+
+    @api.model
+    def import_carrier_statement_csv(self, text, carrier="bosta", dry_run=True):
+        """Import a carrier statement CSV.
+
+        Required columns: shipment_ref, actual_fee. Optional: order_ref,
+        statement_ref, statement_date, expected_fee. ``dry_run`` (default)
+        validates and reports without writing anything.
+        """
+        reader = csv.DictReader(io.StringIO(text or ""))
+        headers = [(h or "").strip().lower() for h in (reader.fieldnames or [])]
+        missing = [c for c in ("shipment_ref", "actual_fee") if c not in headers]
+        report = {"missing_columns": missing, "rows": 0, "recorded": 0, "errors": [], "dry_run": dry_run}
+        if missing:
+            return report
+        seen = set()
+        for index, raw in enumerate(reader, start=2):
+            row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+            report["rows"] += 1
+            ref = row.get("shipment_ref")
+            fee = core.to_float(row.get("actual_fee"), default=None)
+            if not ref or fee is None:
+                report["errors"].append({"line": index, "error": "missing shipment_ref or invalid actual_fee"})
+                continue
+            if ref in seen:
+                report["errors"].append({"line": index, "error": "duplicate shipment_ref in file"})
+                continue
+            seen.add(ref)
+            if dry_run:
+                continue
+            self.record_actual_shipping_cost(
+                {
+                    "shipment_ref": ref,
+                    "actual_fee": fee,
+                    "carrier": carrier,
+                    "order_ref": row.get("order_ref"),
+                    "statement_ref": row.get("statement_ref"),
+                    "statement_date": row.get("statement_date"),
+                    "expected_fee": row.get("expected_fee"),
+                    "raw": row,
+                }
+            )
+            report["recorded"] += 1
+        return report

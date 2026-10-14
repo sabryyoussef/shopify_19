@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<title>مدفوعات باي موب في أودو — دليل بسيط للمالية والعمليات</title>
+<style>
+  @font-face { font-family: 'Naskh'; src: url('file:///usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf'); }
+  @font-face { font-family: 'Naskh'; src: url('file:///usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf'); font-weight: bold; }
+  @font-face { font-family: 'Kufi'; src: url('file:///usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf'); }
+  @font-face { font-family: 'Kufi'; src: url('file:///usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf'); font-weight: bold; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Naskh', 'Noto Naskh Arabic', DejaVu Sans, sans-serif; font-size: 15px; line-height: 1.85; color: #1a2332; margin: 0; background: #fff; direction: rtl; }
+  .page { padding: 28px 36px 40px; }
+  h1, h2, h3 { font-family: 'Kufi', 'Noto Kufi Arabic', 'Naskh', sans-serif; color: #0b3d5c; page-break-after: avoid; }
+  h1 { font-size: 26px; text-align: center; margin: 0 0 8px; }
+  h2 { font-size: 19px; border-bottom: 3px solid #1f6f8b; padding-bottom: 6px; margin-top: 28px; }
+  h3 { font-size: 16px; color: #1f6f8b; margin-top: 18px; }
+  .cover { text-align: center; padding: 48px 24px; border: 4px solid #0b3d5c; border-radius: 12px; background: linear-gradient(180deg,#f4fafc,#fff 70%); margin-bottom: 22px; }
+  .badge { display: inline-block; background: #0b3d5c; color: #fff; padding: 6px 16px; border-radius: 18px; font-size: 12px; margin-bottom: 12px; }
+  .subtitle { font-size: 16px; color: #3a5568; }
+  .meta { margin-top: 18px; font-size: 13px; color: #4a5c6a; }
+  .callout { border-right: 5px solid #1f6f8b; background: #eef7fa; padding: 12px 16px; margin: 14px 0; border-radius: 8px 0 0 8px; }
+  .callout.ok { border-right-color: #1f7a45; background: #eef8f1; }
+  .callout.warn { border-right-color: #c47a12; background: #fff8eb; }
+  .callout.danger { border-right-color: #b42318; background: #fdf2f1; }
+  .shot { margin: 16px 0 8px; text-align: center; page-break-inside: avoid; }
+  .shot img { max-width: 100%; border: 1px solid #c9d6e0; border-radius: 6px; }
+  .caption { font-size: 13px; color: #334155; margin: 6px 0 18px; text-align: center; font-style: italic; }
+  ol.steps li, ul.check li { margin: 6px 0; }
+  table.simple { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  table.simple th, table.simple td { border: 1px solid #c9d6e0; padding: 8px 10px; text-align: right; vertical-align: top; }
+  table.simple th { background: #eef7fa; color: #0b3d5c; }
+  .scenario { border: 1px solid #d5e3ec; border-radius: 10px; padding: 12px 16px; margin: 12px 0; page-break-inside: avoid; }
+  .scenario h3 { margin-top: 0; }
+  .tag-normal { display: inline-block; background: #1f7a45; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .tag-review { display: inline-block; background: #c47a12; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .tag-info { display: inline-block; background: #1f6f8b; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .footer-note { font-size: 12px; color: #64748b; margin-top: 28px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+  .ltr { direction: ltr; unicode-bidi: embed; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="cover">
+  <div class="badge">الإصدار 19.0.1.9.18 · دليل التدريب</div>
+  <h1>مدفوعات باي موب في أودو</h1>
+  <p class="subtitle">دليل بسيط لموظفي المالية والعمليات</p>
+  <p class="subtitle">لا تحتاج أن تكون خبيرًا في أودو لاتباع هذا الدليل.</p>
+  <div class="meta">
+    المثال المستخدم في كل الدليل:<br/>
+    العميل يدفع <strong>1,000 جنيه</strong> · عمولة باي موب <strong>25 جنيه</strong> · الصافي المستلم <strong>975 جنيه</strong>
+  </div>
+</div>
+
+<h2>1. ماذا تعني هذه الأرقام الثلاثة؟</h2>
+
+<div class="shot"><img src="screenshots/00_formula_card.png" alt="معادلة الإجمالي والعمولة والصافي"/></div>
+<p class="caption">تذكّر: إجمالي الدفع = صافي التسوية + عمولة باي موب. مثال: 1,000 = 975 + 25.</p>
+
+<table class="simple">
+  <tr><th>الاسم الذي تراه على الشاشة</th><th>المعنى البسيط</th><th>المثال</th></tr>
+  <tr><td><strong>إجمالي دفع باي موب (Gross)</strong></td><td>المبلغ الكامل الذي دفعه العميل.</td><td>1,000 جنيه</td></tr>
+  <tr><td><strong>عمولة / رسوم باي موب (Fee)</strong></td><td>العمولة التي خصمتها باي موب.</td><td>25 جنيه</td></tr>
+  <tr><td><strong>صافي تسوية باي موب (Net)</strong></td><td>ما يبقى بعد خصم العمولة (ما تستلمه الشركة).</td><td>975 جنيه</td></tr>
+</table>
+
+<div class="callout ok">
+  <strong>مهم جدًا:</strong> مبلغ 25 جنيه عمولة باي موب <strong>ليس</strong> خصمًا للعميل.
+  و<strong>لا يعني</strong> أن العميل دفع أقل من المطلوب.
+  يمكن أن تكون الطلبية مسوّاة بالكامل عندما يكون الإجمالي 1,000 وإجمالي الطلبية أيضًا 1,000.
+</div>
+
+<h2>2. أين أجد هذه القيم؟</h2>
+
+<h3>أ) في أمر البيع (Sale Order)</h3>
+<ol class="steps">
+  <li>افتح أمر البيع (مثال: <span class="ltr">S00969</span>).</li>
+  <li>افتح تبويب <strong>Shopify</strong>.</li>
+  <li>انظر إلى المجموعة اسمها <strong>Payment &amp; Refunds</strong>.</li>
+  <li>ابحث عن: إجمالي دفع باي موب، عمولة باي موب، وصافي التسوية.</li>
+</ol>
+<div class="shot"><img src="screenshots/01_sale_order_payment_refunds.png" alt="أمر البيع - المدفوعات"/></div>
+<p class="caption">هنا ترى المبلغ الكامل الذي دفعه العميل، وعمولة باي موب، والمبلغ الصافي المستلم.</p>
+
+<h3>ب) في فاتورة العميل</h3>
+<ol class="steps">
+  <li>افتح فاتورة العميل (مثال: <span class="ltr">INV/2026/01554</span>).</li>
+  <li>انزل إلى قسم <strong>Paymob Settlement</strong>.</li>
+  <li>راجع الإجمالي / العمولة / الصافي.</li>
+  <li>يمكنك أيضًا الضغط على زر <strong>Paymob Reconciliation</strong> في الأعلى.</li>
+</ol>
+<div class="callout">
+  الفاتورة نفسها تبقى بقيمة <strong>المبلغ الكامل للعميل</strong> (1,000 جنيه).
+  عمولة باي موب لا تقلل إجمالي الفاتورة.
+</div>
+<div class="shot"><img src="screenshots/02_invoice_paymob_settlement.png" alt="فاتورة العميل - تسوية باي موب"/></div>
+<p class="caption">الفاتورة = 1,000. العمولة = 25. الصافي = 975. الفاتورة ما زالت تمثل المبلغ الكامل للعميل.</p>
+<div class="shot"><img src="screenshots/02b_invoice_settlement_closeup.png" alt="تكبير قسم التسوية"/></div>
+<p class="caption">تكبير لقسم Paymob Settlement على الفاتورة، مع روابط أمر البيع وتسوية باي موب.</p>
+
+<h3>ج) في شاشة تسوية باي موب</h3>
+<ol class="steps">
+  <li>من القائمة: <strong>Finance &amp; Reconciliation → Paymob Reconciliation</strong> (أو من زر الفاتورة).</li>
+  <li>افتح سجل الدفع.</li>
+  <li>راجع: الإجمالي، العمولة، الصافي، الفرق، والحالة.</li>
+</ol>
+<div class="shot"><img src="screenshots/03_paymob_reconciliation.png" alt="شاشة تسوية باي موب"/></div>
+<p class="caption">النتيجة الطبيعية: إجمالي 1,000 · عمولة 25 · صافي 975 · الفرق 0 · الحالة Reconciled.</p>
+
+<h3>د) قيد محاسبي لعمولة باي موب</h3>
+<p>باي موب احتفظت بـ 25 جنيه كعمولة. أودو يسجّل هذا المبلغ كـ <strong>مصروف باي موب</strong> على الشركة.</p>
+<p>هذا <strong>ليس</strong> إشعار دائن (خصم) للعميل.</p>
+<div class="shot"><img src="screenshots/04_commission_accounting.png" alt="القيد المحاسبي للعمولة"/></div>
+<p class="caption">مصروف عمولة باي موب واحد بقيمة 25 جنيه. لا يوجد خصم عميل بسبب العمولة.</p>
+
+<h2>3. كيف أنتقل بين الشاشات؟</h2>
+<ol class="steps">
+  <li>افتح <strong>فاتورة العميل</strong>.</li>
+  <li>اضغط <strong>Paymob Reconciliation</strong>.</li>
+  <li>راجع الإجمالي / العمولة / الصافي / الحالة.</li>
+  <li>من الفاتورة يمكنك أيضًا فتح <strong>أمر البيع</strong> المرتبط.</li>
+</ol>
+<div class="shot"><img src="screenshots/05_traceability_invoice_to_recon.png" alt="التتبع من الفاتورة"/></div>
+<p class="caption">اضغط Paymob Reconciliation لرؤية تفاصيل الدفع.</p>
+<div class="shot"><img src="screenshots/05b_opened_reconciliation.png" alt="بعد فتح التسوية"/></div>
+<p class="caption">بعد الضغط على الزر تصل إلى سجل الدفع.</p>
+
+<h2>4. ماذا أراجع؟ (طلبية ناجحة عادية)</h2>
+<ul class="check">
+  <li>1. <strong>الإجمالي (Gross)</strong> يطابق ما دفعه العميل.</li>
+  <li>2. <strong>عمولة باي موب (Fee)</strong> تطابق عمولة باي موب.</li>
+  <li>3. <strong>الصافي (Net)</strong> = الإجمالي − العمولة (مثال: 1,000 − 25 = 975).</li>
+  <li>4. حالة التسوية = <strong>Reconciled</strong>.</li>
+  <li>5. <strong>الفرق (Difference)</strong> = <strong>0</strong>.</li>
+  <li>6. <strong>الفاتورة</strong> ما زالت تعرض المبلغ الكامل للعميل.</li>
+</ul>
+<div class="callout ok">إذا كانت النقاط الست صحيحة، غالبًا لا تحتاج إلى أي إجراء إضافي.</div>
+
+<h2>5. سيناريوهات باي موب الشائعة</h2>
+
+<div class="scenario">
+  <h3>السيناريو أ — دفع باي موب طبيعي <span class="tag-normal">طبيعي</span></h3>
+  <p>العميل يدفع 1,000. عمولة باي موب 25. الصافي 975.</p>
+  <p><strong>المتوقع:</strong> الحالة Reconciled · الفرق 0 · لا خصم للعميل · مصروف عمولة واحد.</p>
+  <p>هذا هو السيناريو الطبيعي المتوقع.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو ب — العمولة معروفة مسبقًا <span class="tag-info">بدون تكرار</span></h3>
+  <p>أحيانًا تكون العمولة ظاهرة بالفعل على الطلبية من معلومات Shopify/Paymob.</p>
+  <p><strong>المتوقع:</strong> أودو <strong>لا</strong> ينشئ نفس عمولة باي موب مرتين.</p>
+  <p>إذا ظهرت العمولة مرتين، تواصل مع المالية أو تقنية المعلومات.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو ج — الدفع لم يجد طلبية <span class="tag-review">يحتاج مراجعة</span></h3>
+  <p>قد تظهر الحالة: <strong>Order Not Found</strong>.</p>
+  <p>المعنى البسيط: أودو استلم دفع باي موب لكنه لم يجد طلبية Shopify المطابقة.</p>
+  <ul>
+    <li><strong>لا</strong> تنشئ تسوية يدوية فورًا.</li>
+    <li>راجع رقم الطلب / المرجع.</li>
+    <li>إذا لم تُوجد الطلبية، تواصل مع المالية أو تقنية المعلومات.</li>
+  </ul>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو د — نفس المرجع لأكثر من طلبية <span class="tag-review">يحتاج مراجعة</span></h3>
+  <p>قد تظهر الحالة: <strong>Ambiguous Order</strong>.</p>
+  <p>المعنى البسيط: أودو وجد أكثر من طلبية محتملة ولم يختر واحدة تلقائيًا.</p>
+  <p>هذا يحتاج مراجعة بشرية لاختيار الطلبية الصحيحة.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو هـ — معاملة فاشلة / معلّقة / مسترجعة / ملغاة <span class="tag-info">ليست دفعًا ناجحًا</span></h3>
+  <p>هذه الحالات <strong>لا</strong> تُعامل كدفع عميل ناجح.</p>
+  <p>لا تتوقع تسويتها مثل الدفع المكتمل العادي.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو و — الدفع وصل قبل الطلبية <span class="tag-info">انتظر / أعد المطابقة</span></h3>
+  <p>أحيانًا تصل معلومات باي موب قبل وصول طلبية Shopify إلى أودو.</p>
+  <p>قد يظهر الدفع أولًا غير مطابق. بعد وصول الطلبية يمكن مطابقته وتسويته.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو ز — تحصيل صفر <span class="tag-review">بحذر</span></h3>
+  <p>إذا كان إجمالي الدفع = 0 بينما للطلبية مبلغ حقيقي، يعتبر أودو أن العميل لم يدفع.</p>
+  <p>قد ينشأ خصم/تسوية للمبلغ غير المدفوع. اسأل المالية قبل ترحيل أي مستند.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو ح — التقريب <span class="tag-info">عادةً طبيعي</span></h3>
+  <p>مثال: 249.996 قد تظهر 250.00.</p>
+  <p>تقريب العملة الطبيعي <strong>لا</strong> يُعامل كخصم للعميل.</p>
+</div>
+
+<div class="scenario">
+  <h3>السيناريو ط — دفعات جزئية <span class="tag-review">مراجعة مالية</span></h3>
+  <div class="callout warn">
+    <strong>ملاحظة مهمة:</strong> كل معاملة باي موب تُراجع وحدها مقابل إجمالي الطلبية كاملًا.
+    دفعتان منفصلتان <strong>لا</strong> تندمجان تلقائيًا في تسوية واحدة «مدفوعة بالكامل».
+  </div>
+  <p>مثال:</p>
+  <ul>
+    <li>الطلبية = 1,000</li>
+    <li>الدفعة 1 = 600</li>
+    <li>الدفعة 2 = 400</li>
+  </ul>
+  <p>قد ترى سجلّي تسوية. كل سجل قد يبدو ناقصًا بمفرده حتى لو مجموعهما 1,000.</p>
+  <p>أمر البيع قد يعرض مجموع الإجمالي/العمولة/الصافي، لكن الدفعات الجزئية تحتاج مراجعة مالية حسب قاعدة الشركة.</p>
+</div>
+
+<h2>6. متى أطلب المساعدة؟</h2>
+<ul class="check">
+  <li>الحالة <strong>Order Not Found</strong></li>
+  <li>الحالة <strong>Ambiguous Order</strong></li>
+  <li><strong>الفرق</strong> ليس صفرًا</li>
+  <li>عمولة باي موب ظهرت <strong>مرتين</strong></li>
+  <li>الإجمالي / العمولة / الصافي <strong>لا</strong> تتوافق (الإجمالي = الصافي + العمولة)</li>
+  <li>الفاتورة <strong>لا</strong> تعرض قيم باي موب</li>
+  <li>زر <strong>Paymob Reconciliation</strong> لا يفتح السجل المتوقع</li>
+  <li>يوجد أكثر من دفع باي موب لنفس الطلبية (دفعات جزئية)</li>
+</ul>
+<div class="callout danger">
+  إذا لم تكن متأكدًا، <strong>لا</strong> تنشئ تسويات يدوية.
+  اسأل المالية أو تقنية المعلومات أولًا.
+</div>
+
+<h2>7. تذكير سريع</h2>
+<div class="callout ok">
+  <strong>1,000 = 975 + 25</strong><br/>
+  العميل دفع بالكامل. باي موب خصمت عمولة. أودو يسجّل العمولة كمصروف للشركة.
+  الفاتورة تبقى 1,000. الفرق 0 + الحالة Reconciled = نجاح طبيعي.
+</div>
+
+<p class="footer-note">
+  هذا الدليل متوافق مع الوحدة <strong>19.0.1.9.18</strong>.
+  اللقطات من قاعدة بيانات التدريب فقط. لم يتم تغيير بيانات الإنتاج.
+  النسخة السابقة من الدليل العربي مؤرخة 2026-09-29 أصبحت <strong>مستبدلة (SUPERSEDED)</strong> بهذا الدليل.
+</p>
+
+</div>
+</body>
+</html>

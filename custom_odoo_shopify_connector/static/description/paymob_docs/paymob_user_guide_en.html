@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Paymob Payments in Odoo — Simple Guide for Finance Users</title>
+<style>
+  @font-face { font-family: 'DejaVu'; src: url('file:///usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'); }
+  @font-face { font-family: 'DejaVu'; src: url('file:///usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'); font-weight: bold; }
+  * { box-sizing: border-box; }
+  body { font-family: DejaVu, Arial, sans-serif; font-size: 14.5px; line-height: 1.65; color: #1a2332; margin: 0; background: #fff; }
+  .page { padding: 28px 36px 40px; }
+  h1 { font-size: 26px; color: #0b3d5c; text-align: center; margin: 0 0 8px; }
+  h2 { font-size: 19px; color: #0b3d5c; border-bottom: 3px solid #1f6f8b; padding-bottom: 6px; margin-top: 28px; page-break-after: avoid; }
+  h3 { font-size: 16px; color: #1f6f8b; margin-top: 18px; page-break-after: avoid; }
+  .cover { text-align: center; padding: 48px 24px; border: 4px solid #0b3d5c; border-radius: 12px; background: linear-gradient(180deg,#f4fafc,#fff 70%); margin-bottom: 22px; }
+  .badge { display: inline-block; background: #0b3d5c; color: #fff; padding: 6px 16px; border-radius: 18px; font-size: 12px; margin-bottom: 12px; }
+  .subtitle { font-size: 16px; color: #3a5568; }
+  .meta { margin-top: 18px; font-size: 13px; color: #4a5c6a; }
+  .callout { border-left: 5px solid #1f6f8b; background: #eef7fa; padding: 12px 16px; margin: 14px 0; border-radius: 0 8px 8px 0; }
+  .callout.ok { border-left-color: #1f7a45; background: #eef8f1; }
+  .callout.warn { border-left-color: #c47a12; background: #fff8eb; }
+  .callout.danger { border-left-color: #b42318; background: #fdf2f1; }
+  .shot { margin: 16px 0 8px; text-align: center; page-break-inside: avoid; }
+  .shot img { max-width: 100%; border: 1px solid #c9d6e0; border-radius: 6px; }
+  .caption { font-size: 13px; color: #334155; margin: 6px 0 18px; text-align: center; font-style: italic; }
+  ol.steps li { margin: 6px 0; }
+  table.simple { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  table.simple th, table.simple td { border: 1px solid #c9d6e0; padding: 8px 10px; text-align: left; vertical-align: top; }
+  table.simple th { background: #eef7fa; color: #0b3d5c; }
+  .scenario { border: 1px solid #d5e3ec; border-radius: 10px; padding: 12px 16px; margin: 12px 0; page-break-inside: avoid; }
+  .scenario h3 { margin-top: 0; }
+  .tag-normal { display: inline-block; background: #1f7a45; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .tag-review { display: inline-block; background: #c47a12; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .tag-info { display: inline-block; background: #1f6f8b; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  ul.check li { margin: 5px 0; }
+  .footer-note { font-size: 12px; color: #64748b; margin-top: 28px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="cover">
+  <div class="badge">Module 19.0.1.9.18 · Training guide</div>
+  <h1>Paymob Payments in Odoo</h1>
+  <p class="subtitle">A simple guide for finance and operations users</p>
+  <p class="subtitle">You do <strong>not</strong> need to be an Odoo expert to follow this.</p>
+  <div class="meta">
+    Example used everywhere in this guide:<br/>
+    Customer pays <strong>1,000 EGP</strong> · Paymob fee <strong>25 EGP</strong> · Net received <strong>975 EGP</strong>
+  </div>
+</div>
+
+<h2>1. What do these three numbers mean?</h2>
+
+<div class="shot">
+  <img src="screenshots/00_formula_card.png" alt="Gross Fee Net formula"/>
+</div>
+<p class="caption">Remember: Gross Payment = Net Settlement + Paymob Fee. Example: 1,000 = 975 + 25.</p>
+
+<table class="simple">
+  <tr><th>Name you will see</th><th>Plain meaning</th><th>Example</th></tr>
+  <tr><td><strong>Paymob Gross Payment</strong></td><td>The full amount the customer paid.</td><td>1,000 EGP</td></tr>
+  <tr><td><strong>Paymob Fee</strong></td><td>The commission Paymob deducted.</td><td>25 EGP</td></tr>
+  <tr><td><strong>Paymob Net Settlement</strong></td><td>What remains after the fee (what you receive).</td><td>975 EGP</td></tr>
+</table>
+
+<div class="callout ok">
+  <strong>Very important:</strong> The 25 EGP Paymob fee is <strong>not</strong> a customer discount.
+  It does <strong>not</strong> mean the customer underpaid.
+  The order can still be fully reconciled when Gross = 1,000 and the order total is also 1,000.
+</div>
+
+<h2>2. Where do I find these values?</h2>
+
+<h3>A) On the Sale Order</h3>
+<ol class="steps">
+  <li>Open the Sale Order (for example <strong>S00969</strong>).</li>
+  <li>Open the <strong>Shopify</strong> tab.</li>
+  <li>Look at the group called <strong>Payment &amp; Refunds</strong>.</li>
+  <li>Find <strong>Paymob Gross Customer Payment</strong>, <strong>Paymob Commission / Fees</strong>, and <strong>Paymob Net Settlement</strong>.</li>
+</ol>
+<div class="shot"><img src="screenshots/01_sale_order_payment_refunds.png" alt="Sale Order Payment and Refunds"/></div>
+<p class="caption">Here you can see the full amount paid by the customer, Paymob's fee, and the net amount received.</p>
+
+<h3>B) On the Customer Invoice</h3>
+<ol class="steps">
+  <li>Open the Customer Invoice (for example <strong>INV/2026/01554</strong>).</li>
+  <li>Scroll to the section <strong>Paymob Settlement</strong>.</li>
+  <li>Check Gross / Fee / Net.</li>
+  <li>You can also click <strong>Paymob Reconciliation</strong> at the top.</li>
+</ol>
+<div class="callout">
+  The invoice itself stays at the <strong>full customer amount</strong> (1,000 EGP).
+  The Paymob fee does not reduce the invoice total.
+</div>
+<div class="shot"><img src="screenshots/02_invoice_paymob_settlement.png" alt="Invoice Paymob Settlement"/></div>
+<p class="caption">Invoice = 1,000. Fee = 25. Net = 975. The invoice still represents the full customer amount.</p>
+<div class="shot"><img src="screenshots/02b_invoice_settlement_closeup.png" alt="Invoice settlement close-up"/></div>
+<p class="caption">Close-up of Paymob Settlement on the invoice, including links to the Sale Order and Paymob Reconciliation.</p>
+
+<h3>C) On the Paymob Reconciliation screen</h3>
+<ol class="steps">
+  <li>Go to <strong>Finance &amp; Reconciliation → Paymob Reconciliation</strong> (or click the button from the invoice).</li>
+  <li>Open the record for the payment.</li>
+  <li>Check Gross, Fee, Net, Difference, and Status.</li>
+</ol>
+<div class="shot"><img src="screenshots/03_paymob_reconciliation.png" alt="Paymob Reconciliation"/></div>
+<p class="caption">Normal result: Gross 1,000, Fee 25, Net 975, Difference 0, Status Reconciled.</p>
+
+<h3>D) The Paymob fee accounting entry</h3>
+<p>Paymob kept 25 EGP as its fee. Odoo records that 25 EGP as a <strong>Paymob expense</strong> for the company.</p>
+<p>This is <strong>not</strong> a credit note to the customer.</p>
+<div class="shot"><img src="screenshots/04_commission_accounting.png" alt="Paymob fee accounting entry"/></div>
+<p class="caption">One Paymob fee expense of 25 EGP. No customer discount for the fee.</p>
+
+<h2>3. How do I move between screens?</h2>
+<ol class="steps">
+  <li>Open the <strong>Customer Invoice</strong>.</li>
+  <li>Click <strong>Paymob Reconciliation</strong>.</li>
+  <li>Review Gross / Fee / Net / Status.</li>
+  <li>From the invoice you can also open the linked <strong>Sale Order</strong>.</li>
+</ol>
+<div class="shot"><img src="screenshots/05_traceability_invoice_to_recon.png" alt="Traceability from invoice"/></div>
+<p class="caption">Click Paymob Reconciliation to see the payment details.</p>
+<div class="shot"><img src="screenshots/05b_opened_reconciliation.png" alt="Opened reconciliation"/></div>
+<p class="caption">After clicking the button, you land on the payment record.</p>
+
+<h2>4. What should I check? (normal successful order)</h2>
+<ul class="check">
+  <li>1. <strong>Gross Payment</strong> matches what the customer paid.</li>
+  <li>2. <strong>Paymob Fee</strong> matches the Paymob fee.</li>
+  <li>3. <strong>Net Settlement</strong> = Gross − Fee (example: 1,000 − 25 = 975).</li>
+  <li>4. Reconciliation <strong>Status</strong> is <strong>Reconciled</strong>.</li>
+  <li>5. <strong>Difference</strong> is <strong>0</strong>.</li>
+  <li>6. The <strong>invoice</strong> still shows the full customer amount.</li>
+</ul>
+<div class="callout ok">If all six points look correct, you usually do not need to do anything else.</div>
+
+<h2>5. Common Paymob Scenarios</h2>
+
+<div class="scenario">
+  <h3>Scenario A — Normal Paymob payment <span class="tag-normal">Normal</span></h3>
+  <p>Customer pays 1,000. Paymob fee 25. Net received 975.</p>
+  <p><strong>Expected:</strong> Status Reconciled · Difference 0 · No customer discount · One Paymob fee expense.</p>
+  <p>This is the normal expected case.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario B — Paymob fee already known <span class="tag-info">No duplicate</span></h3>
+  <p>Sometimes the fee is already shown on the order from Shopify/Paymob information.</p>
+  <p><strong>What you should expect:</strong> Odoo should <strong>not</strong> create the same Paymob fee twice.</p>
+  <p>If you see the fee twice, ask Finance/IT for help.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario C — Payment cannot find an order <span class="tag-review">Needs review</span></h3>
+  <p>Status may show <strong>Order Not Found</strong>.</p>
+  <p>Plain meaning: Odoo received a Paymob payment but could not find the matching Shopify order.</p>
+  <ul>
+    <li>Do <strong>not</strong> create a manual adjustment immediately.</li>
+    <li>Check the order number / reference.</li>
+    <li>Contact Finance or IT if the order still cannot be found.</li>
+  </ul>
+</div>
+
+<div class="scenario">
+  <h3>Scenario D — Same reference belongs to more than one order <span class="tag-review">Needs review</span></h3>
+  <p>Status may show <strong>Ambiguous Order</strong>.</p>
+  <p>Plain meaning: Odoo found more than one possible order and did not guess which one is correct.</p>
+  <p>This always needs a person to review and choose the correct order.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario E — Failed / Pending / Refunded / Void transaction <span class="tag-info">Not a successful payment</span></h3>
+  <p>These are <strong>not</strong> treated as successful customer payments.</p>
+  <p>Do not expect them to reconcile like a normal completed card payment.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario F — Payment arrived before the Shopify order <span class="tag-info">Wait / rematch</span></h3>
+  <p>Sometimes Paymob information arrives before the Shopify order reaches Odoo.</p>
+  <p>The payment may first appear unmatched. After the order arrives, it can be matched and reconciled.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario G — Zero collection <span class="tag-review">Needs care</span></h3>
+  <p>If Gross Payment is 0 while the order has a real total, Odoo treats this as “the customer did not pay”.</p>
+  <p>This may create a credit/adjustment for the unpaid amount. Ask Finance before posting anything.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario H — Rounding <span class="tag-info">Usually OK</span></h3>
+  <p>Example: 249.996 may appear as 250.00.</p>
+  <p>Normal currency rounding should <strong>not</strong> be treated as a customer discount.</p>
+</div>
+
+<div class="scenario">
+  <h3>Scenario I — Partial payments <span class="tag-review">Finance review</span></h3>
+  <div class="callout warn">
+    <strong>Important note:</strong> Each Paymob transaction is checked on its own against the full order total.
+    Two separate payments are <strong>not</strong> automatically merged into one “fully paid” reconciliation.
+  </div>
+  <p>Example:</p>
+  <ul>
+    <li>Order = 1,000</li>
+    <li>Payment 1 = 600</li>
+    <li>Payment 2 = 400</li>
+  </ul>
+  <p>You may see two reconciliation records. Each one can look incomplete by itself even if together they equal 1,000.</p>
+  <p>The Sale Order may show the combined Gross / Fee / Net totals, but Finance must still review partial payments according to the company rule.</p>
+</div>
+
+<h2>6. When should I ask for help?</h2>
+<ul class="check">
+  <li>Status is <strong>Order Not Found</strong></li>
+  <li>Status is <strong>Ambiguous Order</strong></li>
+  <li><strong>Difference</strong> is not 0</li>
+  <li>The Paymob fee appears <strong>twice</strong></li>
+  <li>Gross / Fee / Net do <strong>not</strong> add up (Gross should equal Net + Fee)</li>
+  <li>The invoice does <strong>not</strong> show the Paymob values</li>
+  <li>The <strong>Paymob Reconciliation</strong> button does not open the expected record</li>
+  <li>There are two or more Paymob payments for one order (partial payments)</li>
+</ul>
+<div class="callout danger">
+  If you are unsure, do <strong>not</strong> create manual adjustments.
+  Ask Finance or IT first.
+</div>
+
+<h2>7. Quick reminder</h2>
+<div class="callout ok">
+  <strong>1,000 = 975 + 25</strong><br/>
+  Customer paid in full. Paymob kept a fee. Odoo records the fee as company expense.
+  The invoice stays at 1,000. Difference 0 + Status Reconciled = normal success.
+</div>
+
+<p class="footer-note">
+  Guide version aligned with connector module <strong>19.0.1.9.18</strong>.
+  Screenshots taken from the Training database only. Production was not changed.
+  Technical notes for IT are kept separately and are not required for day-to-day use of this guide.
+</p>
+
+</div>
+</body>
+</html>

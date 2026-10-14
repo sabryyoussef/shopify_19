@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_product_search_shopify_variant" model="ir.ui.view">
+        <field name="name">sale.report.search.shopify.variant</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.view_order_product_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='product_id']" position="after">
+                <filter string="SKU" name="product_default_code" context="{'group_by':'product_default_code'}"/>
+                <filter string="Shopify Variant" name="shopify_variant_title" context="{'group_by':'shopify_variant_title'}"/>
+                <filter string="Shopify Variant ID" name="shopify_variant_id" context="{'group_by':'shopify_variant_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="sale_report_view_tree_shopify_variant" model="ir.ui.view">
+        <field name="name">sale.report.view.list.shopify.variant</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.sale_report_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_id']" position="after">
+                <field name="product_default_code" optional="show"/>
+                <field name="shopify_variant_title" optional="show"/>
+                <field name="shopify_variant_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
