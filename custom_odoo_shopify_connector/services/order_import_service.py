@@ -1318,8 +1318,23 @@ class OrderImportService:
                     # Optionally force accounting date and sales journal
                     if invoices:
                         if workflow.force_accounting_date and order.date_order:
-                            for inv in invoices:
-                                inv.invoice_date = fields.Date.to_date(order.date_order)
+                            # FIX-002: never backdate automatically. The order
+                            # date is applied only when it is not earlier than
+                            # today (company/user calendar); otherwise Odoo's
+                            # normal posting date (today) is kept.
+                            order_day = fields.Datetime.context_timestamp(
+                                order, order.date_order
+                            ).date()
+                            if order_day >= fields.Date.context_today(order):
+                                for inv in invoices:
+                                    inv.invoice_date = order_day
+                            else:
+                                _logger.info(
+                                    "force_accounting_date not applied to %s: order date %s "
+                                    "is in the past (no automatic backdating)",
+                                    order.name,
+                                    order_day,
+                                )
                         if workflow.sales_journal_id:
                             invoices.write({"journal_id": workflow.sales_journal_id.id})
 

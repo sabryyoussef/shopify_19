@@ -5,6 +5,21 @@ from odoo.exceptions import UserError
 class SaleOrder(models.Model):
     _inherit = "sale.order"
 
+    def action_confirm(self):
+        """FIX-002: keep the original Shopify order date on confirmation.
+
+        sale.order._prepare_confirmation_values() resets date_order to now;
+        for Shopify orders date_order is Shopify ``created_at`` and must be
+        preserved (operational dates of pickings/invoices are unaffected).
+        """
+        keep = {o.id: o.date_order for o in self if o.shopify_order_id and o.date_order}
+        res = super().action_confirm()
+        for order in self:
+            original = keep.get(order.id)
+            if original and order.date_order != original:
+                order.date_order = original
+        return res
+
     shopify_order_id = fields.Char(
         string="Shopify Order ID",
         index=True,
