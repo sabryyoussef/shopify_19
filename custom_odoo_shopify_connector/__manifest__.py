@@ -85,6 +85,7 @@ Features:
         "views/res_partner_contacts_view.xml",
         "views/menu.xml",
         "views/shopify_menu.xml",
+        "views/shopify_stock_queue_line_views.xml",
 
     ],
     "images": ["static/description/icon.png"],

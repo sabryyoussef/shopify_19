@@ -268,3 +268,35 @@ class ShopifyStockQueueLine(models.Model):
     last_error = fields.Text(string="Last Error")
     error_message = fields.Text(string="Error Message")
 
+
+
+class ShopifyStockQueueLineEligibility(models.Model):
+    _inherit = "shopify.stock.queue.line"
+
+    export_eligibility = fields.Char(
+        string="Export Eligibility",
+        compute="_compute_export_eligibility",
+        help="Display-only (WP5 UAT): whether a valid Shopify inventory mapping exists. "
+        "Uses local mapping data only; never calls Shopify.",
+    )
+
+    def _compute_export_eligibility(self):
+        VariantMap = self.env["shopify.variant.map"].sudo()
+        for line in self:
+            store = line.queue_id.store_id
+            product = line.product_id
+            if not store or not product:
+                line.export_eligibility = "Blocked: missing store/product"
+                continue
+            maps = VariantMap.search(
+                [("store_id", "=", store.id), ("product_id", "=", product.id)]
+            )
+            if not maps:
+                line.export_eligibility = "Blocked: no Shopify variant mapping"
+            elif VariantMap.get_stock_export_maps(store, product):
+                line.export_eligibility = "Eligible"
+            elif not product.active:
+                line.export_eligibility = "Blocked: product archived"
+            else:
+                line.export_eligibility = "Blocked: invalid/missing Shopify inventory item id"
+
