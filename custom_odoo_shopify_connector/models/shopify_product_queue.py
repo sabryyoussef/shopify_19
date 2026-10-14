@@ -1,6 +1,7 @@
 from odoo import _, api, fields, models
 
 from ..services.queue_service import ProductQueueService
+from ..services.queue_line_guard import OPEN_STATES, is_open_line_conflict, plan_reopen
 from .license_mixin import license_is_active_strict
 
 
@@ -155,6 +156,19 @@ class ShopifyProductQueue(models.Model):
     @api.model
     def process_draft_queues_cron(self):
         """Cron: process all queues that have pending lines."""
+        if (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("shopify.product.sync.freeze", "False")
+            .lower()
+            in ("1", "true", "yes")
+        ):
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Product sync frozen - product queue cron skipped"
+            )
+            return
         if not license_is_active_strict(self.env):
             import logging
 
@@ -166,24 +180,117 @@ class ShopifyProductQueue(models.Model):
         return service.process_draft_queues()
 
     def action_retry_failed(self):
-        for queue in self:
-            queue.line_ids.filtered(lambda l: l.state == "failed").write(
-                {
-                    "state": "pending",
-                    "message": False,
-                }
-            )
-        return True
+        lines = self.line_ids.filtered(lambda l: l.state == "failed")
+        return self._reopen_lines_notification(self._reopen_product_lines(lines))
 
     def action_reset_to_pending(self):
-        for queue in self:
-            queue.line_ids.write(
-                {
-                    "state": "pending",
-                    "message": False,
-                }
-            )
-        return True
+        return self._reopen_lines_notification(self._reopen_product_lines(self.line_ids))
+
+    def _open_lines_by_key_outside(self, lines):
+        """{(store_id, shopify_product_id): open line id} for open lines not in ``lines``."""
+        keyed = lines.filtered(lambda l: l.store_id and l.shopify_product_id)
+        if not keyed:
+            return {}
+        self.env.flush_all()
+        self.env.cr.execute(
+            """
+            SELECT store_id, shopify_product_id, id
+              FROM shopify_product_queue_line
+             WHERE state IN %s
+               AND store_id IN %s
+               AND shopify_product_id IN %s
+               AND id NOT IN %s
+            """,
+            (
+                OPEN_STATES,
+                tuple(set(keyed.mapped("store_id").ids)),
+                tuple(set(keyed.mapped("shopify_product_id"))),
+                tuple(lines.ids),
+            ),
+        )
+        return {(sid, pid): lid for sid, pid, lid in self.env.cr.fetchall()}
+
+    def _reopen_product_lines(self, lines):
+        """Set ``lines`` back to pending without violating the open-line index.
+
+        Same rule as migration 19.0.1.9.2: at most one open line per (store,
+        Shopify product). A line whose product already has another open line
+        (elsewhere, or a better candidate in the same batch) is not reopened:
+        a failed one is closed as ``done`` with a "superseded" note (its product
+        is processed by the surviving open line, which re-fetches it from
+        Shopify; ``failed`` would be retried again), a done one is left as is.
+        Never deletes and never lets an IntegrityError escape for this index.
+        Returns ``{"reopened": n, "superseded": n, "unchanged": n}``.
+        """
+        Line = self.env["shopify.product.queue.line"]
+        result = {"reopened": 0, "superseded": 0, "unchanged": 0}
+        if not lines:
+            return result
+        outside = self._open_lines_by_key_outside(lines)
+        reopen_ids, skipped = plan_reopen(
+            [(l.id, l.store_id.id, l.shopify_product_id, l.state) for l in lines], outside
+        )
+        to_reopen = Line.browse(reopen_ids)
+        vals = {"state": "pending", "message": False, "needs_review": False, "review_reason": False}
+        try:
+            with self.env.cr.savepoint():
+                to_reopen.write(vals)
+            result["reopened"] = len(to_reopen)
+        except Exception as err:
+            if not is_open_line_conflict(err):
+                raise
+            # A concurrent transaction opened a line for one of these products
+            # after our check: reopen one by one and supersede the losers.
+            for line in to_reopen:
+                try:
+                    with self.env.cr.savepoint():
+                        line.write(vals)
+                    result["reopened"] += 1
+                except Exception as line_err:
+                    if not is_open_line_conflict(line_err):
+                        raise
+                    survivor = self._open_lines_by_key_outside(line).get(
+                        (line.store_id.id, line.shopify_product_id)
+                    )
+                    skipped.append((line.id, line.state, survivor))
+        for line_id, state, survivor_id in skipped:
+            line = Line.browse(line_id)
+            if state == "failed":
+                note = _(
+                    "Superseded by open line %(survivor)s: not retried because this "
+                    "product already has an open queue job."
+                ) % {"survivor": survivor_id or _("(opened concurrently)")}
+                line.write(
+                    {
+                        "state": "done",
+                        "message": note + ("\n" + line.message if line.message else ""),
+                        "next_retry_at": False,
+                    }
+                )
+                result["superseded"] += 1
+            else:
+                result["unchanged"] += 1
+        return result
+
+    def _reopen_lines_notification(self, result):
+        if not (result["superseded"] or result["unchanged"]):
+            return True
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("Product queue"),
+                "message": _(
+                    "%(reopened)s line(s) set to pending; %(superseded)s failed line(s) "
+                    "closed as superseded and %(unchanged)s line(s) left unchanged because "
+                    "their product already has an open queue job."
+                )
+                % result,
+                "type": "warning",
+                "sticky": False,
+                "next": {"type": "ir.actions.client", "tag": "soft_reload"},
+            },
+        }
 
     def action_open_logs(self):
         self.ensure_one()

@@ -77,6 +77,19 @@ class ShopifyImageUpdateQueue(models.Model):
     @api.model
     def cron_process_pending_queues(self, batch_size=50):
         """Cron entry point: process all pending image update queues in small batches."""
+        if (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("shopify.product.sync.freeze", "False")
+            .lower()
+            in ("1", "true", "yes")
+        ):
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Product sync frozen - image queue cron skipped"
+            )
+            return
         if not license_is_active_strict(self.env):
             import logging
 

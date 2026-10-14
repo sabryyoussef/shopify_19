@@ -70,6 +70,19 @@ class ShopifyPriceUpdateQueue(models.Model):
     @api.model
     def cron_process_pending_queues(self, batch_size=100):
         """Cron entry point: process all pending price update queues in small batches."""
+        if (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("shopify.product.sync.freeze", "False")
+            .lower()
+            in ("1", "true", "yes")
+        ):
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Product sync frozen - price queue cron skipped"
+            )
+            return
         if not license_is_active_strict(self.env):
             import logging
 

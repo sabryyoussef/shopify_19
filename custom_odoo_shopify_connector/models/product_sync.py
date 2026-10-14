@@ -13,6 +13,15 @@ class ShopifyProductSync(ShopifySyncLogMixin):
     _name = "shopify.product.sync"
     _description = "Shopify Product Synchronization"
 
+    def _product_sync_frozen(self):
+        return (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("shopify.product.sync.freeze", "False")
+            .lower()
+            in ("1", "true", "yes")
+        )
+
     @api.model
     def sync_products(self, store, mode="incremental"):
         """Sync products for one store.
@@ -21,6 +30,13 @@ class ShopifyProductSync(ShopifySyncLogMixin):
           - incremental (default): only products updated since last successful cursor
           - full: enqueue the entire catalog (manual reconciliation)
         """
+        if self._product_sync_frozen():
+            _logger.warning(
+                "Product sync frozen (shopify.product.sync.freeze) - skipped store=%s mode=%s",
+                store.id,
+                mode,
+            )
+            return False
         service = ProductQueueService(self.env)
         try:
             # Recover stale claims before creating new work.
@@ -63,6 +79,9 @@ class ShopifyProductSync(ShopifySyncLogMixin):
     @api.model
     def cron_sync_products(self):
         """Normal cron: INCREMENTAL only + stale claim recovery."""
+        if self._product_sync_frozen():
+            _logger.warning("Product sync frozen - cron skipped")
+            return
         if not license_is_active_strict(self.env):
             _logger.warning("License inactive - cron skipped (product sync)")
             return
