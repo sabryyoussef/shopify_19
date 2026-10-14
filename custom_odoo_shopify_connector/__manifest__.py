@@ -1,6 +1,6 @@
 {
     "name": "Shopify Connector free trail version",
-    "version": "19.0.1.9.8",
+    "version": "19.0.1.9.33",
     "summary": "Integrate Odoo with Shopify to sync products, customers, orders, and inventory.",
     "description": """
 Shopify Connector for Odoo
@@ -45,7 +45,6 @@ Features:
         "security/shopify_security.xml",
         "security/posta_security.xml",
         "security/ir.model.access.csv",
-        "security/finance/ir.model.access.csv",
         "data/shopify_user.xml",
         "data/webhook.xml",
         "data/product_queue_sequence.xml",
@@ -72,6 +71,7 @@ Features:
         "views/stock_picking_view.xml",
         "views/stock_package_views.xml",
         "views/sale_order_view.xml",
+        "views/sale_report_views.xml",
         "views/shopify_cancel_wizard.xml",
         "views/shopify_exchange_wizard.xml",
         "views/account_move_view.xml",
@@ -86,9 +86,16 @@ Features:
         "views/shopify_actions.xml",
         "views/res_partner_contacts_view.xml",
         "views/menu.xml",
+        "views/shopify_variant_map_views.xml",
         "views/shopify_menu.xml",
-        "views/posta_cod_event_views.xml",
         "views/shopify_stock_queue_line_views.xml",
+        "views/posta_cod_event_views.xml",
+        "views/product_product_view.xml",
+        "security/finance/ir.model.access.csv",
+        "data/izone_finance_cron.xml",
+        "views/izone_finance_views.xml",
+        "views/shopify_paymob_payout_views.xml",
+        "views/shopify_stock_wizard.xml",
 
     ],
     "images": ["static/description/icon.png"],

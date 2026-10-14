@@ -105,6 +105,7 @@
                                     <field name="default_pos_customer_id"/>
                                     <field name="auto_fulfill_gift_card"/>
                                     <field name="manage_orders_webhook"/>
+                                    <field name="shopify_fulfillment_means_customer_delivery"/>
                                 </group>
                                 <group string="Shipping Status Sync (Odoo → Shopify)">
                                     <field name="update_shipping_sync_enabled"/>

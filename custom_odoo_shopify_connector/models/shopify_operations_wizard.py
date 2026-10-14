@@ -49,6 +49,20 @@ class ShopifyOperationsWizard(models.TransientModel):
     )
     from_date = fields.Datetime(string="From Date")
     to_date = fields.Datetime(string="To Date")
+    order_import_mode = fields.Selection(
+        [
+            ("normal", "Normal / Live"),
+            ("historical", "Historical / Backfill"),
+        ],
+        string="Import Mode",
+        default="normal",
+        required=True,
+        help=(
+            "Normal preserves live cutoff and fulfillment rules. Historical is "
+            "an explicit bounded backfill that can include closed/fulfilled and "
+            "pre-cutoff Shopify orders."
+        ),
+    )
     start_date = fields.Datetime(string="Start Date")
     end_date = fields.Datetime(string="End Date")
 
@@ -182,13 +196,19 @@ class ShopifyOperationsWizard(models.TransientModel):
         ProductService(self.env).import_shopify_product(product_payload, self.store_id)
 
         # Add to product queue and show it
+        # The product was imported synchronously above, so record it as a
+        # finished ("done") line built by the regular enqueue helper. A done
+        # line is never "open", so it cannot collide with another open job for
+        # the same product (shopify_product_queue_line_open_uniq).
         queue_service = ProductQueueService(self.env)
         Queue = self.env["shopify.product.queue"]
         Line = self.env["shopify.product.queue.line"]
         queue = Queue.create({"store_id": self.store_id.id})
-        queue_service._create_queue_line(Line, queue.id, product_payload)
-        line = queue.line_ids[0]
-        line.write({"state": "done", "message": _("Imported via Specific Product")})
+        vals = queue_service._build_queue_line_vals(
+            queue.id, product_payload, self.store_id.product_max_retries or 5
+        )
+        vals.update({"state": "done", "message": _("Imported via Specific Product")})
+        Line.create(vals)
 
         action = self.env["ir.actions.act_window"]._for_xml_id(
             "custom_odoo_shopify_connector.action_shopify_product_queue"
@@ -213,20 +233,34 @@ class ShopifyOperationsWizard(models.TransientModel):
 
         store = self.store_id
         api_client = store._get_api_client()
+        historical = self.order_import_mode == "historical"
+
+        if historical and (not self.from_date or not self.to_date):
+            raise UserError(
+                _("Historical / Backfill import requires both From Date and To Date.")
+            )
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise UserError(_("From Date must be before To Date."))
 
         params = {}
         if self.from_date:
             params["created_at_min"] = _shopify_datetime(self.from_date)
         if self.to_date:
             params["created_at_max"] = _shopify_datetime(self.to_date)
+        if historical:
+            params["status"] = "any"
 
-        orders = api_client.get_orders(**params)
+        orders = (
+            api_client.get_orders_all(**params)
+            if historical
+            else api_client.get_orders(**params)
+        )
         Queue = self.env["shopify.order.queue"]
         import_service = OrderImportService(self.env)
         created = 0
 
         for order in orders:
-            if not import_service.should_import_order(store, order):
+            if not historical and not import_service.should_import_order(store, order):
                 continue
             Queue.create(
                 {
@@ -234,7 +268,10 @@ class ShopifyOperationsWizard(models.TransientModel):
                     "shopify_order_id": str(order.get("id") or ""),
                     "payload": json.dumps(order),
                     "state": "pending",
-                    "job_type": "order",
+                    # Backfills are create-only: an already imported Shopify
+                    # identity is an idempotent no-op, never an update replay.
+                    "job_type": "create" if historical else "order",
+                    "import_mode": self.order_import_mode or "normal",
                 }
             )
             created += 1

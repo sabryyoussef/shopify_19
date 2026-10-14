@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<odoo>
+<odoo noupdate="1">
 
     <!-- Process Shopify Product Queue (draft lines) every 1 minute -->
     <record id="ir_cron_shopify_process_product_queue" model="ir.cron">

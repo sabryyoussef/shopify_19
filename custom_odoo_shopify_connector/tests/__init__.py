@@ -3,6 +3,7 @@ from . import test_webhook_security
 from . import test_queue_claiming
 from . import test_checkpoint_scheduler
 from . import test_shopify_api_methods
+from . import test_shopify_inbound_only_guard
 from . import test_sync_reliability
 from . import test_payment_fee_service
 from . import test_auto_create_product
@@ -17,6 +18,7 @@ from . import test_discount_order_payload_selection
 from . import test_shipping_scenarios
 from . import test_exchange_wizard
 from . import test_cancel_before_invoice
+from . import test_refund_before_invoice_flush
 from . import test_idempotent_payment_and_refund
 from . import test_webhook_replay
 from . import test_p8_logging
@@ -32,4 +34,13 @@ from . import test_wp_i_archive_reopen
 from . import test_phase4_product_queue
 from . import test_shopify_store_form_ui
 from . import test_phase8d_stock_skip
+from . import test_inv02_shared_stock
 from . import test_manual_cod_sync
+from . import test_d2_shopify_tax
+from . import test_paymob_safety_gate
+from . import test_stock_export_batch_safety
+from . import test_p1_order_lifecycle
+from . import test_wp1_order_uniqueness
+from . import test_paymob_outbound_guard
+from . import test_grok_p1_fixes
+from . import test_grok_business_rules

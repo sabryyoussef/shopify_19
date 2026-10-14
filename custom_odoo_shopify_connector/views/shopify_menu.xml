@@ -92,6 +92,15 @@
     />
 
     <menuitem
+        id="menu_shopify_configuration_variant_maps"
+        name="Variant Maps"
+        parent="menu_shopify_configuration_product_settings"
+        action="action_shopify_variant_map"
+        sequence="11"
+        groups="base.group_system"
+    />
+
+    <menuitem
         id="menu_shopify_configuration_product_tags"
         name="Product Tags"
         parent="menu_shopify_configuration_product_settings"

@@ -71,6 +71,13 @@
                             <field name="shopify_instance_id" readonly="1"/>
                             <field name="shopify_payment_gateway" readonly="1"/>
                             <field name="shopify_fulfillment_status" readonly="1"/>
+                            <field name="shopify_shipment_status" readonly="1"
+                                     decoration-info="shopify_shipment_status in ('in_transit','out_for_delivery','confirmed','ready')"
+                                     decoration-success="shopify_shipment_status == 'delivered'"
+                                     decoration-warning="shopify_shipment_status == 'attempted_delivery'"
+                                     decoration-danger="shopify_shipment_status == 'failed_delivery'"/>
+                            <field name="shopify_shipment_status_raw" readonly="1" groups="base.group_no_one"/>
+                            <field name="shopify_shipment_tracking_number" readonly="1"/>
                             <field name="shopify_tags" readonly="1"/>
                         </group>
                         <field name="posta_is_cod_order" invisible="1"/>
@@ -92,10 +99,26 @@
                             <field name="shopify_edit_terminal_at" readonly="1" string="Decided At"/>
                         </group>
                         <group string="Payment &amp; Refunds">
+                            <field name="invoice_payment_state_display" readonly="1"/>
                             <field name="shopify_order_total" readonly="1"/>
+                            <field name="shopify_amount_paid" readonly="1"
+                                       string="Amount Paid (Gross)"/>
                             <field name="shopify_gateway_fee" readonly="1"/>
                             <field name="shopify_net_received" readonly="1"/>
-                            <field name="shopify_amount_paid" readonly="1"/>
+                            <field name="paymob_gross_payment" readonly="1"/>
+                            <field name="paymob_discount_amount" readonly="1"/>
+                            <field name="paymob_caf_amount" readonly="1"/>
+                            <field name="paymob_fee_amount" readonly="1"/>
+                            <field name="paymob_net_settlement" readonly="1"/>
+                            <field name="shopify_external_payment_ids" readonly="1">
+                                <list>
+                                    <field name="external_payment_id"/>
+                                    <field name="shopify_transaction_id"/>
+                                    <field name="kind"/>
+                                    <field name="status"/>
+                                    <field name="amount"/>
+                                </list>
+                            </field>
                             <field name="shopify_refunded_amount" readonly="1"/>
                             <field name="shopify_refunded" readonly="1"/>
                             <field name="shopify_exchange_parent_id" readonly="1"/>
@@ -194,24 +217,52 @@
                         name="shopify_reopen_pending"
                         domain="[('shopify_reopen_pending_review', '=', True)]"/>
                 <separator/>
-                <filter string="COD Collection Pending" name="posta_cod_pending"
+                <filter string="In Transit"
+                        name="shopify_ship_in_transit"
+                        domain="[('shopify_shipment_status', '=', 'in_transit')]"/>
+                <filter string="Out for Delivery"
+                        name="shopify_ship_out_for_delivery"
+                        domain="[('shopify_shipment_status', '=', 'out_for_delivery')]"/>
+                <filter string="Attempted Delivery"
+                        name="shopify_ship_attempted"
+                        domain="[('shopify_shipment_status', '=', 'attempted_delivery')]"/>
+                <filter string="Delivered"
+                        name="shopify_ship_delivered"
+                        domain="[('shopify_shipment_status', '=', 'delivered')]"/>
+                <filter string="Failed Delivery"
+                        name="shopify_ship_failed"
+                        domain="[('shopify_shipment_status', '=', 'failed_delivery')]"/>
+                <separator/>
+                <filter string="COD Collection Pending"
+                        name="posta_cod_pending"
                         groups="custom_odoo_shopify_connector.group_posta_integration"
                         domain="[('posta_cod_collection_status', '=', 'pending'), '|', ('shopify_payment_gateway', 'ilike', 'cod'), ('shopify_payment_gateway', 'ilike', 'cash on delivery')]"/>
-                <filter string="COD Collected" name="posta_cod_collected"
+                <filter string="COD Collected"
+                        name="posta_cod_collected"
                         groups="custom_odoo_shopify_connector.group_posta_integration"
                         domain="[('posta_cod_collection_status', '=', 'collected'), '|', ('shopify_payment_gateway', 'ilike', 'cod'), ('shopify_payment_gateway', 'ilike', 'cash on delivery')]"/>
-                <filter string="COD Amount Mismatch" name="posta_cod_mismatch"
+                <filter string="COD Amount Mismatch"
+                        name="posta_cod_mismatch"
                         groups="custom_odoo_shopify_connector.group_posta_integration"
                         domain="[('posta_cod_collection_status', '=', 'amount_mismatch'), '|', ('shopify_payment_gateway', 'ilike', 'cod'), ('shopify_payment_gateway', 'ilike', 'cash on delivery')]"/>
             </xpath>
         </field>
     </record>
-    <record id="view_sale_order_list_posta_cod" model="ir.ui.view">
-        <field name="name">sale.order.list.posta.cod</field>
+
+    <record id="view_sale_order_list_shopify_shipment_posta" model="ir.ui.view">
+        <field name="name">sale.order.list.shopify.shipment.posta</field>
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_tree"/>
         <field name="arch" type="xml">
             <xpath expr="//list" position="inside">
+                <field name="shopify_fulfillment_status" string="Shopify Fulfillment" optional="hide"/>
+                <field name="shopify_shipment_status" string="Shopify Shipment Status" optional="show"
+                         decoration-info="shopify_shipment_status in ('in_transit','out_for_delivery','confirmed','ready')"
+                         decoration-success="shopify_shipment_status == 'delivered'"
+                         decoration-warning="shopify_shipment_status == 'attempted_delivery'"
+                         decoration-danger="shopify_shipment_status == 'failed_delivery'"
+                         widget="badge"/>
+                <field name="delivery_status" string="Odoo Delivery Status" optional="show"/>
                 <field name="posta_shipment_status" string="Posta Shipment Status" optional="show"
                          groups="custom_odoo_shopify_connector.group_posta_integration"/>
                 <field name="posta_is_cod_order" column_invisible="1"/>
@@ -221,6 +272,8 @@
                          decoration-success="posta_cod_collection_status == 'collected'"
                          decoration-danger="posta_cod_collection_status in ('failed','returned','amount_mismatch','exception')"
                          widget="badge"/>
+                <field name="shopify_payment_gateway" string="Payment Gateway" optional="hide"/>
+                <field name="invoice_payment_state_display" string="Invoice Payment Status" optional="show"/>
             </xpath>
         </field>
     </record>

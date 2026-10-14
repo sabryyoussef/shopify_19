@@ -1,5 +1,4 @@
 from . import shopify_store
-from . import posta_cod_event
 from . import license_mixin
 from . import product_sync
 from . import customer_sync
@@ -9,7 +8,9 @@ from . import shopify_queue_mixin
 from . import order_queue
 from . import sync_log
 from . import sale_order
+from . import posta_cod_event
 from . import sale_order_line
+from . import sale_report
 from . import shopify_discount_application
 from . import shopify_discount_allocation
 from . import shopify_product_map
@@ -41,6 +42,7 @@ from . import product_product
 from . import shopify_stock_service
 from . import shopify_stock_queue
 from . import shopify_stock_import
+from . import stock_quant
 from . import res_partner
 from . import shopify_price_service
 from . import shopify_image_service
@@ -53,4 +55,13 @@ from . import trial_popup_wizard
 from . import shopify_public_category_map
 from . import shopify_public_category_sync_wizard
 from . import account_move_line_hook
+from . import izone_finance_config
+from . import izone_account_move
+from . import izone_financial_adjustment
+from . import izone_paymob_reconciliation
 from . import shopify_external_payment
+from . import shopify_paymob_payout
+from . import izone_shipping_reconciliation
+from . import izone_gift_box
+from . import izone_historical_import
+from . import izone_closing_inventory

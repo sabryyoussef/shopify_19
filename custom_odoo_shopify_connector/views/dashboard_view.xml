@@ -265,6 +265,28 @@
                             </div>
                         </group>
 
+                        <group string="Order Import Policy" invisible="operation != 'import_orders'">
+                            <field name="order_import_mode"/>
+                            <div class="text-muted small mt-1" invisible="order_import_mode != 'normal'">
+                                Normal / Live preserves the configured import cutoff and
+                                fulfillment policy and requests open Shopify orders.
+                            </div>
+                            <group string="Required Historical Window"
+                                   invisible="order_import_mode != 'historical'">
+                                <field name="from_date"
+                                       required="operation == 'import_orders' and order_import_mode == 'historical'"
+                                       help="Fetch historical orders created on/after this date."/>
+                                <field name="to_date"
+                                       required="operation == 'import_orders' and order_import_mode == 'historical'"
+                                       help="Fetch historical orders created on/before this date."/>
+                                <div class="alert alert-warning mb-0" role="alert">
+                                    Historical / Backfill uses Shopify status=any and can
+                                    include fulfilled, closed, and pre-cutoff orders.
+                                    The normal live policy remains unchanged.
+                                </div>
+                            </group>
+                        </group>
+
                         <group string="Shipped Orders Window" invisible="operation != 'import_shipped_orders'">
                             <field name="start_date" help="Fetch shipped orders from this date/time onward."/>
                             <field name="end_date" help="Fetch shipped orders up to this date/time."/>

@@ -8,6 +8,7 @@ class SaleOrder(models.Model):
     shopify_order_id = fields.Char(
         string="Shopify Order ID",
         index=True,
+        copy=False,
         help="ID of the corresponding order in Shopify used for idempotent imports.",
     )
     shopify_instance_id = fields.Many2one(
@@ -63,10 +64,107 @@ class SaleOrder(models.Model):
         copy=False,
         help="Human-readable note explaining a flagged fulfillment mapping/reversal case.",
     )
+    # Carrier shipment tracking from Shopify Fulfillment.shipment_status
+    # (distinct from shopify_fulfillment_status = fulfilled/partial/unfulfilled).
+    shopify_shipment_status = fields.Selection(
+        selection=[
+            ("confirmed", "Confirmed"),
+            ("ready", "Ready"),
+            ("in_transit", "In Transit"),
+            ("out_for_delivery", "Out for Delivery"),
+            ("attempted_delivery", "Attempted Delivery"),
+            ("delivered", "Delivered"),
+            ("failed_delivery", "Failed Delivery"),
+        ],
+        string="Shopify Shipment Status",
+        index=True,
+        copy=False,
+        help="Normalized Shopify fulfillment shipment_status (carrier tracking). "
+        "Not the same as fulfillment_status (fulfilled/partial/unfulfilled) "
+        "and not inferred from Odoo warehouse delivery.",
+    )
+    shopify_shipment_status_raw = fields.Char(
+        string="Shopify Shipment Status (Raw)",
+        copy=False,
+        index=True,
+        help="Raw Shopify fulfillment.shipment_status value for debugging.",
+    )
+    shopify_shipment_tracking_number = fields.Char(
+        string="Shopify Shipment Tracking",
+        copy=False,
+        index=True,
+        help="Tracking number from the Shopify fulfillment carrying shipment_status.",
+    )
+    # Posta COD collection (source of truth for cash collection — not Shopify delivered)
+    posta_shipment_status = fields.Char(
+        string="Posta Shipment Status",
+        copy=False,
+        index=True,
+        help="Latest shipment/delivery status reported by Posta.",
+    )
+    posta_cod_collection_status = fields.Selection(
+        selection=[
+            ("pending", "Pending"),
+            ("collected", "Collected"),
+            ("not_collected", "Not Collected"),
+            ("failed", "Failed"),
+            ("returned", "Returned"),
+            ("exception", "Exception"),
+            ("amount_mismatch", "Amount Mismatch — Review"),
+        ],
+        string="COD Collection Status",
+        default="pending",
+        index=True,
+        copy=False,
+        help="Posta COD cash collection status. Payment is registered only when Collected.",
+    )
+    posta_is_cod_order = fields.Boolean(
+        string="Is COD Order",
+        compute="_compute_posta_is_cod_order",
+        help="Display-only: Shopify payment gateway is Cash on Delivery. Not stored; "
+        "drives visibility of the COD collection status (WP4 UAT).",
+    )
+    posta_collected_amount = fields.Monetary(
+        string="Posta Collected Amount",
+        currency_field="currency_id",
+        copy=False,
+    )
+    posta_collection_date = fields.Datetime(
+        string="Posta Collection Date",
+        copy=False,
+    )
+    posta_tracking_ref = fields.Char(
+        string="Posta Reference / Tracking",
+        copy=False,
+        index=True,
+    )
+    posta_last_event_key = fields.Char(
+        string="Posta Last Event Key",
+        copy=False,
+        index=True,
+        help="Idempotency key of the last processed Posta COD event.",
+    )
+    invoice_payment_state_display = fields.Char(
+        string="Invoice Payment Status",
+        compute="_compute_invoice_payment_state_display",
+        help="Payment state of the latest posted customer invoice (for list columns).",
+    )
 
+    @api.depends("shopify_fulfillment_status")
     def _compute_shopify_fulfilled(self):
         for order in self:
             order.shopify_fulfilled = order.shopify_fulfillment_status == "fulfilled"
+
+    @api.depends("invoice_ids", "invoice_ids.state", "invoice_ids.payment_state", "invoice_ids.move_type")
+    def _compute_invoice_payment_state_display(self):
+        for order in self:
+            invs = order.invoice_ids.filtered(
+                lambda m: m.state == "posted" and m.move_type == "out_invoice"
+            )
+            if not invs:
+                order.invoice_payment_state_display = False
+            else:
+                order.invoice_payment_state_display = invs.sorted("id")[-1].payment_state
 
     shopify_cancelled = fields.Boolean(
         string="Shopify Cancelled",
@@ -145,62 +243,13 @@ class SaleOrder(models.Model):
         index=True,
         help="Primary payment gateway name from the Shopify order payload.",
     )
-    # Posta COD collection (source of truth for cash collection — not Shopify delivered)
-    posta_shipment_status = fields.Char(
-        string="Posta Shipment Status",
-        copy=False,
-        index=True,
-        help="Latest shipment/delivery status reported by Posta.",
-    )
-    posta_cod_collection_status = fields.Selection(
-        selection=[
-            ("pending", "Pending"),
-            ("collected", "Collected"),
-            ("not_collected", "Not Collected"),
-            ("failed", "Failed"),
-            ("returned", "Returned"),
-            ("exception", "Exception"),
-            ("amount_mismatch", "Amount Mismatch — Review"),
-        ],
-        string="COD Collection Status",
-        default="pending",
-        index=True,
-        copy=False,
-        help="Posta COD cash collection status. Payment is registered only when Collected.",
-    )
-    posta_is_cod_order = fields.Boolean(
-        string="Is COD Order",
-        compute="_compute_posta_is_cod_order",
-        help="Display-only: Shopify payment gateway is Cash on Delivery. Not stored; "
-        "drives visibility of the COD collection status (WP4 UAT).",
-    )
-    posta_collected_amount = fields.Monetary(
-        string="Posta Collected Amount",
-        currency_field="currency_id",
-        copy=False,
-    )
-    posta_collection_date = fields.Datetime(
-        string="Posta Collection Date",
-        copy=False,
-    )
-    posta_tracking_ref = fields.Char(
-        string="Posta Reference / Tracking",
-        copy=False,
-        index=True,
-    )
-    posta_last_event_key = fields.Char(
-        string="Posta Last Event Key",
-        copy=False,
-        index=True,
-        help="Idempotency key of the last processed Posta COD event.",
-    )
     shopify_order_total = fields.Float(
         string="Shopify Order Total",
         help="Total price from Shopify (gross).",
     )
     shopify_net_received = fields.Float(
         string="Shopify Net Received",
-        help="Net amount received after payment gateway fees.",
+        help="Shopify-side calculated estimate only. Paymob reconciliation does not write this field.",
     )
     shopify_amount_paid = fields.Float(
         string="Shopify Amount Paid",
@@ -208,7 +257,43 @@ class SaleOrder(models.Model):
     )
     shopify_gateway_fee = fields.Float(
         string="Shopify Gateway Fee",
-        help="Computed payment gateway fee for this order.",
+        help="Shopify-side estimated gateway fee only. Not the Paymob fee.",
+    )
+    paymob_order_amount = fields.Float(
+        string="Paymob Order Amount",
+        help="Paymob discount_details original_amount_cents, before the campaign discount.",
+        copy=False,
+    )
+    paymob_discount_amount = fields.Float(
+        string="Paymob Campaign Discount",
+        help="Explicit Paymob campaign amount (discount_amount_cents). "
+        "Reduces Paymob clearing. Does not include CAF and does not touch "
+        "Accounts Receivable.",
+        copy=False,
+    )
+    paymob_caf_amount = fields.Float(
+        string="Paymob CAF",
+        help="Instant-refund convenience fee paid by the customer and included "
+        "in the card charge. Not a campaign discount and not Paymob commission. "
+        "Display only.",
+        copy=False,
+    )
+    paymob_gross_payment = fields.Float(
+        string="Paymob Gross / Card Charge",
+        help="Actual Paymob card charge. Includes CAF when the customer opted in. "
+        "Not the Shopify order total.",
+        copy=False,
+    )
+    paymob_fee_amount = fields.Float(
+        string="Paymob Fee",
+        help="Actual Paymob merchant fee, VAT included. Not the Shopify fee estimate.",
+        copy=False,
+    )
+    paymob_net_settlement = fields.Float(
+        string="Paymob Net Settlement",
+        help="Card charge minus CAF minus the Paymob fee. Independent of "
+        "shopify_net_received.",
+        copy=False,
     )
     shopify_fee_discount_pending = fields.Float(
         string="Pending Fee Discount",
@@ -302,7 +387,19 @@ class SaleOrder(models.Model):
     shopify_refund_terminal_ids = fields.Text(
         string="Shopify Refund Terminal IDs",
         copy=False,
-        help="JSON list of Shopify refund IDs terminal-skipped (no posted invoice).",
+        help=(
+            "JSON list of Shopify refund IDs that were terminal-skipped before "
+            "the pending-retry change. A missing invoice is no longer recorded here."
+        ),
+    )
+    shopify_pending_refund_payloads = fields.Text(
+        string="Shopify Pending Refund Payloads",
+        copy=False,
+        help=(
+            "JSON object of Shopify refund id to refund payload. Written when "
+            "refunds/create arrives before a posted customer invoice. Retried "
+            "once that invoice exists. Not a terminal skip."
+        ),
     )
 
     shopify_sync_log_count = fields.Integer(
@@ -369,8 +466,13 @@ class SaleOrder(models.Model):
 
     def action_open_shopify_exchange_wizard(self):
         self.ensure_one()
-        if not self.shopify_order_id or not self.shopify_instance_id:
-            return False
+        if not self.shopify_order_id:
+            raise UserError(_("This order has no Shopify Order ID, so the exchange form cannot open."))
+        if not self.shopify_instance_id:
+            raise UserError(_(
+                "This order is not linked to a Shopify store, so the exchange form cannot open. "
+                "Set Shopify Store on the order, then try again."
+            ))
         return {
             "type": "ir.actions.act_window",
             "name": _("Shopify Exchange"),
@@ -520,13 +622,17 @@ class SaleOrder(models.Model):
             "target": "current",
         }
 
-    _sql_constraints = [
-        (
-            "shopify_order_unique",
-            "unique(shopify_order_id)",
-            "Shopify order already imported.",
-        )
-    ]
+    # WP1: Odoo 19 ignores ``_sql_constraints``; the legacy
+    # unique(shopify_order_id) was never created in the database.
+    # One Odoo order per (store, Shopify order id). Orders without a Shopify id
+    # (manual, reopen replacement, exchange) are not constrained. Orders with a
+    # Shopify id but no store are grouped under store 0 so they cannot duplicate
+    # each other either.
+    _shopify_order_store_uniq = models.UniqueIndex(
+        "(COALESCE(shopify_instance_id, 0), shopify_order_id) "
+        "WHERE shopify_order_id IS NOT NULL AND shopify_order_id <> ''",
+        "This Shopify order is already imported for this store.",
+    )
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -550,6 +656,11 @@ class SaleOrder(models.Model):
                 rec.user_id = shopify_user_id
         return records
 
+
+class SaleOrderPostaCodDisplay(models.Model):
+    _inherit = "sale.order"
+
+    @api.depends("shopify_payment_gateway")
     def _compute_posta_is_cod_order(self):
         # Same gateway rule as account.payment._is_cod_order (display only).
         for order in self:

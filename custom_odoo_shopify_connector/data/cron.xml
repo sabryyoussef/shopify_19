@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<odoo>
+<odoo noupdate="1">
     <!-- Update Shopify Order Shipping Status (per instance).
          Runs every minute and applies each store's configured interval
          (Shopify → Configuration → Instance). -->
@@ -34,6 +34,6 @@
         <field name="code">model.cron_shopify_export_stock()</field>
         <field name="interval_number">1</field>
         <field name="interval_type">minutes</field>
-        <field name="active">True</field>
+        <field name="active">False</field>
     </record>
 </odoo>
