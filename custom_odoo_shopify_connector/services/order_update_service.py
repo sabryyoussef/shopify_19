@@ -128,6 +128,9 @@ class OrderUpdateService:
                 pass
         fulfillment_status = payload.get("fulfillment_status") or "unfulfilled"
         vals["shopify_fulfillment_status"] = fulfillment_status
+        from .shipment_status import extract_shipment_status_from_payload
+
+        vals.update(extract_shipment_status_from_payload(payload))
         # P3: advance the reconciliation baseline so polling won't re-detect this
         # same edit as a change on the next run.
         if payload.get("updated_at"):
@@ -160,6 +163,7 @@ class OrderUpdateService:
 
         if vals:
             order.write(vals)
+            self._notify_izone_lifecycle(order, payload)
 
         # WP-D: customer name + billing/shipping contacts are delivery/CRM
         # metadata, safe to re-sync whenever the header itself is (never
@@ -172,6 +176,76 @@ class OrderUpdateService:
         return order.order_line.filtered(
             lambda l: l.shopify_line_item_id == str(line_item_id) and not l.display_type
         )[:1]
+
+    def _write_product_line_qty(self, sale_line, order, quantity):
+        """Never reduce product_uom_qty below qty_delivered when stock workflow applies."""
+        if "izone.shipment" not in self.env:
+            sale_line.write({"product_uom_qty": quantity})
+            return True
+        Shipment = self.env["izone.shipment"]
+        if Shipment._use_transit_flow(order=order):
+            if Shipment.sync_shopify_line_quantity(sale_line, quantity, order):
+                return True
+            _logger.info(
+                "Skipped illegal Shopify qty sync on %s line %s (qty=%s, delivered=%s)",
+                order.name,
+                sale_line.id,
+                quantity,
+                sale_line.qty_delivered,
+            )
+            return False
+        sale_line.write({"product_uom_qty": quantity})
+        return True
+
+    def _notify_izone_lifecycle(self, order, payload=None):
+        if "izone.shipment" not in self.env:
+            return
+        Shipment = self.env["izone.shipment"]
+        if not Shipment._use_transit_flow(order=order):
+            return
+        from .shipment_status import extract_shipment_status_from_payload
+
+        raw = order.shopify_shipment_status_raw
+        norm = order.shopify_shipment_status
+        if payload:
+            ext = extract_shipment_status_from_payload(payload)
+            raw = ext.get("shopify_shipment_status_raw") or raw
+            norm = ext.get("shopify_shipment_status") or norm
+        if not raw and not norm:
+            return
+        status_token = raw or norm
+        updated_at = (payload or {}).get("updated_at") or order.shopify_updated_at or ""
+        event_key = "shopify:lifecycle:%s:%s:%s" % (order.id, status_token, updated_at)
+        if norm == "delivered" or status_token == "delivered":
+            Shipment.on_shopify_shipment_status(order, "delivered")
+            return
+        # Shopify shipment status strings (picked up, in transit, etc.) are not
+        # proof of warehouse handover — never authorize WH→Transit stock moves.
+        from odoo.addons.izone_shipping_workflow.services import lifecycle_core as iz_lc
+
+        normalized = iz_lc.normalize_status(status_token) or iz_lc.normalize_status(norm)
+        if normalized == iz_lc.STATE_HANDED:
+            return
+        Shipment.apply_carrier_status(
+            order,
+            status_token,
+            carrier="shopify",
+            event_key=event_key,
+            tracking_ref=order.shopify_shipment_tracking_number,
+        )
+
+    def _shopify_effective_quantity(self, item):
+        """Return Shopify's current line quantity after order edits.
+
+        Shopify keeps ``quantity`` as the original ordered quantity and sets
+        ``current_quantity`` to the live quantity after edits/removals. Older
+        payloads may not include ``current_quantity``, so keep ``quantity`` as
+        the compatibility fallback.
+        """
+        qty = item.get("current_quantity")
+        if qty is None:
+            qty = item.get("quantity")
+        return float(qty or 0.0)
 
     def _sync_lines_in_place(self, order, payload, store):
         from .order_service import OrderService
@@ -221,21 +295,21 @@ class OrderUpdateService:
             if not line_item_id:
                 continue
             sale_line = self._find_line_by_shopify_id(order, line_item_id)
-            quantity = float(item.get("quantity") or 0.0)
+            quantity = self._shopify_effective_quantity(item)
             price = float(item.get("price") or 0.0)
             discount_pct = order_service._compute_discount_pct(item, quantity, price)
             discount_amount = order_service._line_discount_amount(item)
 
             if sale_line:
-                vals = {
-                    "product_uom_qty": quantity,
+                qty_vals = {
                     "price_unit": float_round(price, 2),
                     "discount": discount_pct,
                     "shopify_original_price": float_round(price, 2),
                 }
                 if use_phase_a:
-                    vals["shopify_line_discount_amount"] = float_round(discount_amount, 2)
-                sale_line.write(vals)
+                    qty_vals["shopify_line_discount_amount"] = float_round(discount_amount, 2)
+                sale_line.write(qty_vals)
+                self._write_product_line_qty(sale_line, order, quantity)
             else:
                 product = order_service._resolve_line_product(
                     item, store, variant_map_by_id, product_by_variant_id, product_by_sku
@@ -247,7 +321,7 @@ class OrderUpdateService:
             lambda l: l.shopify_line_item_id and not l.display_type
         ):
             if sale_line.shopify_line_item_id not in payload_ids:
-                sale_line.write({"product_uom_qty": 0.0})
+                self._write_product_line_qty(sale_line, order, 0.0)
 
         # WP-J: reconcile the delivery line with any shipping_lines change.
         order_service.sync_shipping_lines_on_update(order, store, payload)
@@ -307,7 +381,7 @@ class OrderUpdateService:
             sale_line = self._find_line_by_shopify_id(order, line_item_id)
             if not sale_line:
                 continue
-            new_qty = float(item.get("quantity") or 0.0)
+            new_qty = self._shopify_effective_quantity(item)
             old_qty = sale_line.product_uom_qty
             if new_qty < old_qty and invoice:
                 return_qty = old_qty - new_qty
@@ -320,7 +394,7 @@ class OrderUpdateService:
                         * (1 - (sale_line.discount or 0.0) / 100.0),
                     }
                 )
-            sale_line.write({"product_uom_qty": new_qty})
+            self._write_product_line_qty(sale_line, order, new_qty)
 
         if refund_line_items and invoice:
             refund_payload = {
@@ -494,6 +568,12 @@ class OrderUpdateService:
 
         fee_service = PaymentFeeService(self.env, import_service=self.import_service)
         fee_service.apply_fees_for_order(order, store, payload)
+        importer = self.import_service
+        if importer is None:
+            from .order_import_service import OrderImportService
+
+            importer = OrderImportService(self.env)
+        importer.sync_external_payment_references(order, store, payload)
         return order
 
     def _remap_payment_journal(self, order, store, payload):

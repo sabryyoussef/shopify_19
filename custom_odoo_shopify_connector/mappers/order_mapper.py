@@ -2,7 +2,13 @@ from odoo import _
 
 
 class OrderMapper:
-    """Mapper for transforming Shopify order payloads into Odoo order values."""
+    """Mapper for transforming Shopify order payloads into Odoo order values.
+
+    NOT on the live import path. Production uses OrderService._resolve_line_product
+    (variant map → shopify_variant_id → unambiguous SKU). This helper still uses
+    SKU search(limit=1) and must not be wired into import/update without the same
+    duplicate-SKU guard.
+    """
 
     def __init__(self, env):
         self.env = env

@@ -56,6 +56,9 @@ class TestP3Polling(TransactionCase):
             [("type", "=", "bank"), ("company_id", "=", cls.company.id)], limit=1)
         cls.cash_journal = cls.env["account.journal"].search(
             [("type", "=", "cash"), ("company_id", "=", cls.company.id)], limit=1)
+        cls.shopify_sales_journal = cls.env["account.journal"].create({
+            "name": "P3 Shopify Sales", "code": "P3S", "type": "sale",
+            "company_id": cls.company.id})
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
         cls._variant_of = {}
 
@@ -78,11 +81,13 @@ class TestP3Polling(TransactionCase):
         cls.wf_online = Wf.create({
             "name": "P3 Online", "confirm_quotation": True, "create_invoice": True,
             "validate_invoice": True, "register_payment": True,
-            "invoice_timing": "immediate", "require_payment_evidence": True})
+            "invoice_timing": "immediate", "require_payment_evidence": True,
+            "sales_journal_id": cls.shopify_sales_journal.id})
         cls.wf_cod = Wf.create({
             "name": "P3 COD", "confirm_quotation": True, "create_invoice": True,
             "validate_invoice": True, "register_payment": True,
-            "invoice_timing": "on_delivery", "require_payment_evidence": True})
+            "invoice_timing": "on_delivery", "require_payment_evidence": True,
+            "sales_journal_id": cls.shopify_sales_journal.id})
         cls.wf_safe = Wf.create({
             "name": "P3 Safe", "confirm_quotation": True, "create_invoice": False,
             "validate_invoice": False, "register_payment": False})

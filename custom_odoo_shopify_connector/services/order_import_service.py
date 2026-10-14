@@ -4,6 +4,10 @@ import json
 from odoo import _, fields
 from odoo.exceptions import UserError
 
+from .shopify_datetime import payload_created_at
+from .tax_rate import shopify_rate_percent
+from .shipping_amounts import shipping_amounts
+
 from . import lifecycle_logger as llog
 
 
@@ -271,6 +275,21 @@ class OrderImportService:
         shopify_order_id = order_data.get("id") or order_data.get("order_id") or False
         correlation_id = correlation_id or getattr(queue, "correlation_id", None)
 
+        historical_import = bool(
+            queue and getattr(queue, "import_mode", "normal") == "historical"
+        )
+        if not historical_import and self.before_import_cutoff(store, order_data):
+            cutoff = store.order_import_start_date
+            _logger.warning(
+                "Skipped Shopify order %s: created_at before cutoff %s",
+                shopify_order_id,
+                cutoff,
+            )
+            return (
+                False,
+                _("Skipped: Shopify order created before import cutoff %s") % cutoff,
+            )
+
         _logger.error("📦 Importing Shopify order: %s", shopify_order_id)
         try:
             _logger.error("Payload (truncated): %s", json.dumps(order_data)[:1000])
@@ -307,6 +326,7 @@ class OrderImportService:
             fulfillment_service = fulfillment_service or ShopifyFulfillmentService(self.env)
 
             sale_order = order_service.create_order_from_payload(order_data, store)
+            self.sync_external_payment_references(sale_order, store, order_data)
 
             from .payment_fee_service import PaymentFeeService
 
@@ -322,9 +342,13 @@ class OrderImportService:
                 sale_order, store, payload=order_data, workflow=workflow,
                 correlation_id=correlation_id,
             )
-            fulfillment_service.handle_fulfillment(
+            fulfillment_result = fulfillment_service.handle_fulfillment(
                 sale_order, store, payload=order_data or {}, correlation_id=correlation_id
             )
+            if fulfillment_result.get("delivery_completed"):
+                self.trigger_invoice_on_delivery(
+                    sale_order, store, correlation_id=correlation_id
+                )
             # Cron imports run as OdooBot; workflow/invoice steps may reset salesperson — enforce store mapping again.
             shop_user = store._resolve_import_order_salesperson_user()
             if shop_user:
@@ -361,7 +385,7 @@ class OrderImportService:
         shopify_total = _f(payload.get("total_price"))
         shopify_tax = _f(payload.get("total_tax"))
         shopify_ship = sum(
-            _f(s.get("discounted_price") if s.get("discounted_price") not in (None, "") else s.get("price"))
+            shipping_amounts(s)[2]
             for s in (payload.get("shipping_lines") or [])
             if not s.get("is_removed")
         )
@@ -695,11 +719,31 @@ class OrderImportService:
         )
         return fallback_workflow
 
+    def _payload_created_at(self, payload):
+        """Parse Shopify ``created_at`` to naive UTC datetime, or None."""
+        return payload_created_at(payload)
+
+    def before_import_cutoff(self, store, payload):
+        """True when this payload must not be imported as a new sale order.
+
+        Uses ``shopify.store.order_import_start_date`` as the go-live cutoff.
+        Missing ``created_at`` fails closed (do not create).
+        """
+        cutoff = store.order_import_start_date if store else False
+        if not cutoff:
+            return False
+        created = self._payload_created_at(payload)
+        if not created:
+            return True
+        return created < cutoff
+
     def should_import_order(self, store, payload):
         """Return True if the order should be imported based on fulfillment status
         configuration on the Shopify store.
         """
         if not store:
+            return False
+        if self.before_import_cutoff(store, payload):
             return False
         status_cfg = store.import_order_status or "unshipped"
         fulfillment_status = (payload or {}).get("fulfillment_status")
@@ -808,14 +852,10 @@ class OrderImportService:
 
         # Shopify tax_lines can contain multiple entries; sum their rates and
         # the actual amounts charged.
-        total_rate = 0.0
+        total_rate = shopify_rate_percent(tax_lines)
         total_tax_amount = 0.0
         name_hint = None
         for tax in tax_lines:
-            try:
-                total_rate += float(tax.get("rate") or 0.0) * 100.0
-            except (TypeError, ValueError):
-                pass
             total_tax_amount += self._shopify_tax_line_amount(tax)
             if not name_hint:
                 name_hint = tax.get("title")
@@ -919,8 +959,23 @@ class OrderImportService:
             return "manual"
         return "unknown"
 
-    @staticmethod
-    def _delivery_completed(order):
+    def _delivery_completed(self, order, store=None):
+        """True when the order is invoicing-ready for on_delivery workflows.
+
+        With iZone transit, Shopify Fulfilled / WH handover is not customer
+        delivery; only ``izone_customer_delivery_completed()`` counts.
+        Legacy stores (``shopify_fulfillment_means_customer_delivery``) keep the
+        outgoing-picking-done rule.
+        """
+        if not order:
+            return False
+        store = store or (
+            order.shopify_instance_id if "shopify_instance_id" in order._fields else None
+        )
+        if "izone.shipment" in self.env:
+            Shipment = self.env["izone.shipment"]
+            if Shipment._use_transit_flow(order=order, store=store):
+                return order.izone_customer_delivery_completed()
         pickings = order.picking_ids.filtered(
             lambda p: p.picking_type_code == "outgoing"
         )
@@ -1015,7 +1070,9 @@ class OrderImportService:
 
         # Invoice timing: COD (or any workflow set to on_delivery) must wait for
         # a completed delivery before creating/posting the invoice.
-        if workflow.invoice_timing == "on_delivery" and not self._delivery_completed(order):
+        if workflow.invoice_timing == "on_delivery" and not self._delivery_completed(
+            order, store
+        ):
             plan["create_invoice"] = False
             plan["post_invoice"] = False
             plan["reason"] = (plan["reason"] + " await_delivery").strip()
@@ -1095,6 +1152,21 @@ class OrderImportService:
             workflow=workflow,
             correlation_id=correlation_id,
         )
+        self.sync_external_payment_references(order, store, payload)
+
+    def sync_external_payment_references(self, order, store, payload):
+        """Store Shopify payment_id values used as the Paymob merchant reference.
+
+        ``shopify.external.payment.external_payment_id`` is the stable identifier
+        Paymob sends as ``merchant_order_id``. Amount, customer, and date are
+        not used. Re-import updates the same row.
+        """
+        if not order:
+            return self.env["shopify.external.payment"]
+        from .shopify_payment_identity import transactions_for_order
+
+        transactions = transactions_for_order(store, order, payload or {}, logger=_logger)
+        return order._sync_shopify_external_payments(transactions)
 
     def apply_workflow(self, order, store, payload=None, workflow=None, correlation_id=None):
         """Apply the configured sales auto workflow on the sale order.
@@ -1214,12 +1286,32 @@ class OrderImportService:
 
         # STEP 3: Create invoice
         if plan["create_invoice"] and order.state in ("sale", "done"):
+            if workflow.create_invoice and not workflow.sales_journal_id:
+                trace.step(
+                    llog.STEP_INVOICE_DECISION,
+                    so=order.name,
+                    status="blocked",
+                    level=logging.WARNING,
+                    msg="missing_sales_journal fail_closed",
+                )
+                self._log(
+                    store,
+                    _(
+                        "Sale order %s not invoiced: workflow '%s' has no sales "
+                        "journal configured (fail closed, no fallback journal)."
+                    )
+                    % (order.name, workflow.display_name),
+                    payload_data,
+                    "failed",
+                )
+                plan["create_invoice"] = False
+                plan["post_invoice"] = False
             existing_invoices = order.invoice_ids.filtered(
                 lambda m: m.move_type == "out_invoice" and m.state != "cancel"
             )
             if existing_invoices:
                 invoices = existing_invoices
-            else:
+            elif plan["create_invoice"]:
                 try:
                     invoices = order._create_invoices()
 
@@ -1249,7 +1341,7 @@ class OrderImportService:
                     return
 
         # STEP 4: Validate invoice
-        if plan["post_invoice"] and invoices:
+        if plan["post_invoice"] and plan["create_invoice"] and invoices:
             invoices = invoices.filtered(lambda m: m.state == "draft")
             if invoices:
                 try:
@@ -1469,6 +1561,29 @@ class OrderImportService:
                     "failed",
                 )
 
+        self._flush_pending_refunds_after_workflow(order, store)
+
+    def _flush_pending_refunds_after_workflow(self, order, store):
+        """Retry refunds/create payloads that arrived before the customer invoice."""
+        if not (order and store):
+            return self.env["account.move"]
+        posted = order.invoice_ids.filtered(
+            lambda m: m.move_type == "out_invoice" and m.state == "posted"
+        )
+        if not posted:
+            return self.env["account.move"]
+        try:
+            from .refund_sync_service import RefundSyncService
+
+            return RefundSyncService(self.env).flush_pending_refunds_when_invoiced(
+                store, order
+            )
+        except Exception:
+            _logger.exception(
+                "Pending refund flush after workflow failed for %s", order.name
+            )
+            return self.env["account.move"]
+
     def trigger_invoice_on_delivery(self, order, store, correlation_id=None, financial_status=None):
         """P4/P5 — invoice-on-delivery hook.
 
@@ -1482,7 +1597,7 @@ class OrderImportService:
         keeps payment gated. This proves *fulfillment completed != payment
         collected*.
         """
-        if not (order and store) or not self._delivery_completed(order):
+        if not (order and store) or not self._delivery_completed(order, store):
             return False
 
         # A plain fulfillment event carries no collection evidence, so default to

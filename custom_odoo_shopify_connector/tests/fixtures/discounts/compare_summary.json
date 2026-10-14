@@ -1,0 +1,300 @@
+[
+  {
+    "label": "automatic_coupon_multi",
+    "shopify_order": "#21872#",
+    "shopify_id": 7114611949764,
+    "shopify_total": "1388.80",
+    "shopify_subtotal": "1318.80",
+    "shopify_tax": "0.00",
+    "shopify_total_discounts": "961.20",
+    "shopify_alloc_sum": 961.2,
+    "taxes_included": false,
+    "currency": "EGP",
+    "apps": [
+      {
+        "type": "automatic",
+        "title": "40% OFF",
+        "code": null,
+        "value": "40.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "each",
+        "target_selection": "entitled"
+      },
+      {
+        "type": "discount_code",
+        "title": null,
+        "code": "AM30",
+        "value": "30.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "across",
+        "target_selection": "all"
+      }
+    ],
+    "codes": [
+      "AM30"
+    ],
+    "gateways": [
+      "Paymob Accept Card "
+    ],
+    "tx_gateways": [
+      "Paymob Accept Card "
+    ],
+    "shipping": [
+      {
+        "title": "Standard",
+        "price": "70.00",
+        "discounted_price": "70.00",
+        "discount_allocations": []
+      }
+    ],
+    "odoo_so": "1981|21872#|sale|1388.80|0.00|1388.80|automatic,coupon|75",
+    "odoo_lines": [
+      "16810209968324|550.0|1.00|30.00|165|385.00|385.00",
+      "16810210001092|740.0|1.00|30.00|222|518.00|518.00",
+      "16810210033860|990.0|1.00|58.00|574.2|415.80|415.80",
+      "|70.0|1.00|0.00||70.00|70.00"
+    ],
+    "odoo_invoices": []
+  },
+  {
+    "label": "automatic_coupon_single",
+    "shopify_order": "#21865#",
+    "shopify_id": 7114225156292,
+    "shopify_total": "485.80",
+    "shopify_subtotal": "415.80",
+    "shopify_tax": "0.00",
+    "shopify_total_discounts": "574.20",
+    "shopify_alloc_sum": 574.2,
+    "taxes_included": false,
+    "currency": "EGP",
+    "apps": [
+      {
+        "type": "automatic",
+        "title": "40% OFF",
+        "code": null,
+        "value": "40.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "each",
+        "target_selection": "entitled"
+      },
+      {
+        "type": "discount_code",
+        "title": null,
+        "code": "AM30",
+        "value": "30.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "across",
+        "target_selection": "all"
+      }
+    ],
+    "codes": [
+      "AM30"
+    ],
+    "gateways": [
+      "Cash on Delivery (COD)"
+    ],
+    "tx_gateways": [
+      "Cash on Delivery (COD)",
+      "Cash on Delivery (COD)"
+    ],
+    "shipping": [
+      {
+        "title": "Standard",
+        "price": "70.00",
+        "discounted_price": "70.00",
+        "discount_allocations": []
+      }
+    ],
+    "odoo_so": "1974|21865#|sale|485.80|0.00|485.80|automatic,coupon|75",
+    "odoo_lines": [
+      "16809437724868|990.0|1.00|58.00|574.2|415.80|415.80",
+      "|70.0|1.00|0.00||70.00|70.00"
+    ],
+    "odoo_invoices": [
+      "INV/2026/00969|posted|out_invoice|485.80|0.00"
+    ]
+  },
+  {
+    "label": "coupon_multi",
+    "shopify_order": "#21882#",
+    "shopify_id": 7115398676676,
+    "shopify_total": "2772.00",
+    "shopify_subtotal": "2772.00",
+    "shopify_tax": "0.00",
+    "shopify_total_discounts": "1188.00",
+    "shopify_alloc_sum": 1188.0,
+    "taxes_included": false,
+    "currency": "EGP",
+    "apps": [
+      {
+        "type": "discount_code",
+        "title": null,
+        "code": "AM30",
+        "value": "30.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "across",
+        "target_selection": "all"
+      }
+    ],
+    "codes": [
+      "AM30"
+    ],
+    "gateways": [
+      "Cash on Delivery (COD)"
+    ],
+    "tx_gateways": [
+      "Cash on Delivery (COD)",
+      "Cash on Delivery (COD)"
+    ],
+    "shipping": [
+      {
+        "title": "Free Shipping",
+        "price": "0.00",
+        "discounted_price": "0.00",
+        "discount_allocations": []
+      }
+    ],
+    "odoo_so": "1999|21882#|sale|2772.00|0.00|2772.00|coupon|75",
+    "odoo_lines": [
+      "16811544117444|990.0|1.00|30.00|297|693.00|693.00",
+      "16811544150212|990.0|1.00|30.00|297|693.00|693.00",
+      "16811544182980|990.0|1.00|30.00|297|693.00|693.00",
+      "16811544215748|990.0|1.00|30.00|297|693.00|693.00",
+      "|0.0|1.00|0.00||0.00|0.00"
+    ],
+    "odoo_invoices": [
+      "INV/2026/00701|posted|out_invoice|2772.00|0.00"
+    ]
+  },
+  {
+    "label": "coupon_single",
+    "shopify_order": "#21841#",
+    "shopify_id": 7111329611972,
+    "shopify_total": "588.00",
+    "shopify_subtotal": "518.00",
+    "shopify_tax": "0.00",
+    "shopify_total_discounts": "222.00",
+    "shopify_alloc_sum": 222.0,
+    "taxes_included": false,
+    "currency": "EGP",
+    "apps": [
+      {
+        "type": "discount_code",
+        "title": null,
+        "code": "TS2",
+        "value": "30.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "across",
+        "target_selection": "all"
+      }
+    ],
+    "codes": [
+      "TS2"
+    ],
+    "gateways": [
+      "INSTAPAY"
+    ],
+    "tx_gateways": [
+      "INSTAPAY",
+      "INSTAPAY"
+    ],
+    "shipping": [
+      {
+        "title": "Standard",
+        "price": "70.00",
+        "discounted_price": "70.00",
+        "discount_allocations": []
+      }
+    ],
+    "odoo_so": "1950|21841#|sale|588.00|0.00|588.00|coupon|75",
+    "odoo_lines": [
+      "16803698278596|740.0|1.00|30.00|222|518.00|518.00",
+      "|70.0|1.00|0.00||70.00|70.00"
+    ],
+    "odoo_invoices": [
+      "INV/2026/00993|posted|out_invoice|588.00|0.00"
+    ]
+  },
+  {
+    "label": "automatic_multi",
+    "shopify_order": "#21684#",
+    "shopify_id": 7087956754628,
+    "shopify_total": "3380.00",
+    "shopify_subtotal": "3380.00",
+    "shopify_tax": "0.00",
+    "shopify_total_discounts": "3930.00",
+    "shopify_alloc_sum": 3930.0,
+    "taxes_included": false,
+    "currency": "EGP",
+    "apps": [
+      {
+        "type": "manual",
+        "title": "",
+        "code": null,
+        "value": "100.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "across",
+        "target_selection": "explicit"
+      },
+      {
+        "type": "manual",
+        "title": "",
+        "code": null,
+        "value": "100.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "across",
+        "target_selection": "explicit"
+      },
+      {
+        "type": "automatic",
+        "title": "BUY 1 GET 1 FREE",
+        "code": null,
+        "value": "100.0",
+        "value_type": "percentage",
+        "target_type": "line_item",
+        "allocation_method": "each",
+        "target_selection": "entitled"
+      }
+    ],
+    "codes": [],
+    "gateways": [
+      "Cash on Delivery (COD)"
+    ],
+    "tx_gateways": [
+      "Cash on Delivery (COD)",
+      "Cash on Delivery (COD)"
+    ],
+    "shipping": [
+      {
+        "title": "Free Shipping",
+        "price": "0.00",
+        "discounted_price": "0.00",
+        "discount_allocations": []
+      }
+    ],
+    "odoo_so": "1563|21684#|sale|3380.00|0.00|3380.00|automatic|75",
+    "odoo_lines": [
+      "16751212265668|990.0|1.00|100.00|990|0.00|0.00",
+      "16751212298436|550.0|1.00|100.00|550|0.00|0.00",
+      "16751212331204|740.0|1.00|100.00|740|0.00|0.00",
+      "16751212363972|550.0|1.00|100.00|550|0.00|0.00",
+      "16751212396740|990.0|1.00|0.00|0|990.00|990.00",
+      "16751212429508|550.0|1.00|0.00|0|550.00|550.00",
+      "16751212462276|740.0|1.00|0.00|0|740.00|740.00",
+      "16751212495044|550.0|1.00|0.00|0|550.00|550.00",
+      "|0.0|1.00|0.00||0.00|0.00",
+      "16757149827268|550.0|1.00|0.00|0|550.00|550.00",
+      "16757149860036|550.0|1.00|100.00|550|0.00|0.00",
+      "16762761019588|550.0|1.00|100.00|550|0.00|0.00"
+    ],
+    "odoo_invoices": []
+  }
+]

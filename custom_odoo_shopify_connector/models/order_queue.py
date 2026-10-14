@@ -8,7 +8,7 @@ from ..services.order_import_service import OrderImportService
 from ..services.order_update_service import OrderUpdateService
 from ..services.order_archive_reopen_service import OrderArchiveReopenService
 from ..services.fulfillment_service import ShopifyFulfillmentService
-from ..services.retry_policy import classify_exception, next_retry_at
+from ..services.retry_policy import classify_exception, is_db_concurrency_conflict, next_retry_at
 from ..services import lifecycle_logger as llog
 
 
@@ -68,6 +68,19 @@ class ShopifyOrderQueue(models.Model):
             "Lifecycle operation for this queue item. 'order' is the legacy/auto "
             "value: the processor decides create-vs-update at runtime. Explicit "
             "'create'/'update' route directly to the matching sync service."
+        ),
+    )
+    import_mode = fields.Selection(
+        [
+            ("normal", "Normal / Live"),
+            ("historical", "Historical / Backfill"),
+        ],
+        default="normal",
+        required=True,
+        index=True,
+        help=(
+            "Historical mode is set only by the explicit bounded backfill wizard. "
+            "It permits pre-cutoff orders while preserving the normal live policy."
         ),
     )
     correlation_id = fields.Char(
@@ -271,6 +284,9 @@ class ShopifyOrderQueue(models.Model):
                 queue, payload, trace, import_service, order_service, fulfillment_service
             )
 
+        if op == llog.OP_CANCELLATION:
+            return self._dispatch_cancellation(queue, payload, order_service)
+
         # Operations reserved for later phases (payment/refund/cancellation) are
         # recognised so the queue is extensible, but they are not driven from
         # here in this phase.
@@ -328,6 +344,7 @@ class ShopifyOrderQueue(models.Model):
                     correlation_id=trace.correlation_id if trace else None,
                     trace=trace,
                 )
+                self._apply_polled_cancellation(store, new_order, payload)
             return (True, _("Order created/imported."))
 
         # effective == UPDATE
@@ -358,6 +375,7 @@ class ShopifyOrderQueue(models.Model):
                     correlation_id=trace.correlation_id if trace else None,
                     trace=trace,
                 )
+                self._apply_polled_cancellation(store, new_order, payload)
             return (True, _("Update received for not-yet-imported order; imported as new."))
 
         # Existing order + update -> archive/reopen metadata first (safe, always),
@@ -372,6 +390,7 @@ class ShopifyOrderQueue(models.Model):
             trace=trace,
         )
         update_service.update_order_from_payload(existing, payload, store, trace=trace)
+        self._apply_polled_cancellation(store, existing, payload)
         import_service.sync_financials_on_update(
             existing,
             store,
@@ -379,6 +398,34 @@ class ShopifyOrderQueue(models.Model):
             correlation_id=trace.correlation_id if trace else None,
         )
         return (True, _("Existing order %s updated via update sync.") % existing.name)
+
+    def _apply_polled_cancellation(self, store, order, payload):
+        from ..services.refund_sync_service import RefundSyncService
+
+        return RefundSyncService(self.env).apply_polled_cancellation(store, order, payload)
+
+    def _dispatch_cancellation(self, queue, payload, order_service):
+        """Apply a Shopify void discovered by polling.
+
+        Webhook ``orders/cancelled`` remains the direct path. This is the
+        same cancel service, used when no webhook row exists.
+        """
+        store = queue.store_id
+        order = order_service._find_existing_order(payload, store)
+        if not order:
+            return (
+                True,
+                _("Cancellation ignored; sale order %s is not in Fresh yet.")
+                % (queue.shopify_order_id or ""),
+            )
+        applied = self._apply_polled_cancellation(store, order, payload)
+        if not applied and order.state != "cancel" and not order.shopify_cancelled:
+            return (
+                True,
+                _("Cancellation left in place for %s; customer delivery already posted.")
+                % order.name,
+            )
+        return (True, _("Sale order %s cancelled from Shopify.") % order.name)
 
     @api.model
     def process_queue(self, limit=50):
@@ -447,12 +494,20 @@ class ShopifyOrderQueue(models.Model):
                     "error_message": error_message,
                     "last_error": error_message,
                 }
+                db_conflict = is_db_concurrency_conflict(e)
                 if transient and queue.retry_count < max_retries:
+                    # WP1-F2: the savepoint was rolled back; a DB concurrency
+                    # conflict needs a FRESH transaction (new snapshot), so the
+                    # job is released back to 'pending' for a later worker run
+                    # instead of being retried inside this transaction.
                     values.update(
                         {
                             "state": "pending",
                             "retry_count": queue.retry_count + 1,
-                            "next_retry_at": next_retry_at(queue.retry_count + 1),
+                            "next_retry_at": next_retry_at(
+                                queue.retry_count + 1,
+                                **({"base_seconds": 5, "max_seconds": 120, "jitter_seconds": 5} if db_conflict else {})
+                            ),
                         }
                     )
                     queue.write(values)

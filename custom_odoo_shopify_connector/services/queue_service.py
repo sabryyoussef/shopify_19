@@ -8,6 +8,8 @@ from odoo import fields
 
 from ..models.license_mixin import license_is_active_strict, trial_batch_limit
 from .product_service import ProductService
+from .queue_line_guard import is_open_line_conflict
+from .review_errors import failure_vals, review_code
 
 try:
     from psycopg2.errors import SerializationFailure
@@ -145,29 +147,11 @@ class ProductQueueService:
             open_ids.add(pid)
             line_vals.append(vals)
         if line_vals:
-            # Insert with ON CONFLICT protection via unique index; catch races.
-            try:
-                Line.create(line_vals)
-            except Exception:
-                self.env.cr.rollback()
-                _invalidate_env_after_rollback(self.env)
-                # Re-create queue and insert one-by-one skipping conflicts
-                queue = self._create_queue(store, import_based_on, from_date, to_date)
-                open_ids = self._open_product_ids(store)
-                for product in products or []:
-                    vals = self._build_queue_line_vals(queue.id, product, default_max)
-                    if not vals or vals["shopify_product_id"] in open_ids:
-                        continue
-                    try:
-                        with self.env.cr.savepoint():
-                            Line.create(vals)
-                            open_ids.add(vals["shopify_product_id"])
-                    except Exception as err:
-                        _logger.info(
-                            "Skip duplicate open product job %s: %s",
-                            vals.get("shopify_product_id"),
-                            err,
-                        )
+            # A concurrent enqueue may commit an open line for the same product
+            # after _open_product_ids() ran; the unique index rejects it and the
+            # guarded create skips just that line (no transaction rollback).
+            _created, conflicts = self._create_lines_guarded(line_vals)
+            skipped += conflicts
         _logger.info(
             "Product enqueue store=%s products=%s created=%s skipped_open=%s",
             store.id,
@@ -249,8 +233,51 @@ class ProductQueueService:
             open_ids.add(pid)
             added += 1
         if line_vals:
-            Line.create(line_vals)
+            created, _conflicts = self._create_lines_guarded(line_vals)
+            added = len(created)
         return added
+
+    def _create_lines_guarded(self, line_vals):
+        """Create product queue lines, skipping open-line index conflicts.
+
+        Under Odoo's REPEATABLE READ snapshot a concurrent transaction can commit
+        an open line for the same (store, product) after our pre-check, so the
+        pre-check alone cannot prevent duplicates; the partial unique index
+        ``shopify_product_queue_line_open_uniq`` is the real guard. The batch is
+        inserted in one savepoint; only if the index rejects it are the lines
+        retried one by one, each in its own savepoint. Only that index's
+        UniqueViolation is treated as "already queued"; every other error is
+        re-raised. Returns ``(created_lines, skipped_count)``.
+        """
+        Line = self.env["shopify.product.queue.line"]
+        if not line_vals:
+            return Line, 0
+        # store_id is a stored related field written at flush time, so the
+        # index may only fire when the savepoint flushes on exit: count records
+        # only after their savepoint closed successfully.
+        try:
+            with self.env.cr.savepoint():
+                lines = Line.create(line_vals)
+            return lines, 0
+        except Exception as err:
+            if not is_open_line_conflict(err):
+                raise
+        created = Line
+        skipped = 0
+        for vals in line_vals:
+            try:
+                with self.env.cr.savepoint():
+                    line = Line.create(vals)
+                created |= line
+            except Exception as err:
+                if not is_open_line_conflict(err):
+                    raise
+                skipped += 1
+                _logger.info(
+                    "Skip product %s: an open queue line already exists (concurrent enqueue).",
+                    vals.get("shopify_product_id"),
+                )
+        return created, skipped
 
     def _build_queue_line_vals(self, queue_id, product, max_retries=5):
         variants = product.get("variants") or []
@@ -408,18 +435,16 @@ class ProductQueueService:
             "heartbeat_at": False,
             "retry_count": retry_count,
         }
-        if retry_count < max_retries:
+        code = review_code(msg)
+        state, needs_review, retry = failure_vals(msg, retry_count, max_retries, code)
+        vals["state"] = state
+        if "needs_review" in line._fields:
+            vals["needs_review"] = needs_review
+            vals["review_reason"] = code or False
+        if retry:
             # Exponential backoff minutes: 1,2,4...
             backoff = min(60, 2 ** max(retry_count - 1, 0))
-            vals.update(
-                {
-                    "state": "pending",
-                    "next_retry_at": fields.Datetime.now()
-                    + timedelta(minutes=backoff),
-                }
-            )
-        else:
-            vals["state"] = "failed"
+            vals["next_retry_at"] = fields.Datetime.now() + timedelta(minutes=backoff)
         line.write(vals)
 
     def _process_line_with_retry(self, line):
@@ -468,6 +493,8 @@ class ProductQueueService:
                 "claimed_by": False,
                 "heartbeat_at": False,
                 "last_error": False,
+                "needs_review": False,
+                "review_reason": False,
             }
         )
 

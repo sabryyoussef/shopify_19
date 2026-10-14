@@ -9,6 +9,19 @@ class SaleOrderLine(models.Model):
         index=True,
         help="Shopify line_item id used for refund and exchange mapping.",
     )
+    shopify_variant_id = fields.Char(
+        string="Shopify Variant ID",
+        index=True,
+        copy=False,
+        help="Shopify variant id of the variant actually sold. Sales attribution "
+        "only; not used for stock, procurement, valuation, or inventory export.",
+    )
+    shopify_variant_title = fields.Char(
+        string="Shopify Variant",
+        copy=False,
+        help="Shopify variant_title of the variant actually sold (for example "
+        "iPhone 18 Pro Max). Not derived from the Odoo product or current map.",
+    )
     shopify_original_price = fields.Float(
         string="Shopify Original Price",
         help="Unit price from Shopify before discounts.",
