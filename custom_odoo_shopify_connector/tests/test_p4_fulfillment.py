@@ -19,9 +19,19 @@ from unittest.mock import patch
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
+from ..services import lifecycle_logger as llog
 from ..services.order_import_service import OrderImportService
 from ..services.order_service import OrderService
 from ..services.fulfillment_service import ShopifyFulfillmentService
+from ..services.reconciliation_service import ShopifyReconciliationService
+
+from odoo.addons.izone_shipping_workflow.tests.bosta_trusted import trusted_bosta_ingest
+
+from .shopify_fulfillment_test_support import (
+    FULFILLMENT_CREATED_AT,
+    set_go_live_cutoff,
+    stamp_fulfillment,
+)
 
 
 @tagged("post_install", "-at_install", "shopify_p4")
@@ -32,6 +42,14 @@ class TestP4Fulfillment(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
+        set_go_live_cutoff(cls.env)
+        cls.company.write(
+            {
+                "stock_confirmation_type": "sms",
+                "stock_text_confirmation": True,
+                "has_received_warning_stock_sms": False,
+            }
+        )
 
         cls.income = cls.env["account.account"].search(
             [("account_type", "=", "income")], limit=1
@@ -41,6 +59,14 @@ class TestP4Fulfillment(TransactionCase):
         )
         cls.cash_journal = cls.env["account.journal"].search(
             [("type", "=", "cash"), ("company_id", "=", cls.company.id)], limit=1
+        )
+        cls.shopify_sales_journal = cls.env["account.journal"].create(
+            {
+                "name": "P4 Shopify Sales",
+                "code": "P4S",
+                "type": "sale",
+                "company_id": cls.company.id,
+            }
         )
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
         cls._variant_of = {}
@@ -54,6 +80,8 @@ class TestP4Fulfillment(TransactionCase):
                 "manage_orders_webhook": True,
                 "active": True,
                 "auto_create_product_if_not_found": True,
+                # P4 matrix validates legacy direct-to-customer fulfillment.
+                "shopify_fulfillment_means_customer_delivery": True,
             }
         )
 
@@ -70,6 +98,7 @@ class TestP4Fulfillment(TransactionCase):
                 "register_payment": True,
                 "invoice_timing": "immediate",
                 "require_payment_evidence": True,
+                "sales_journal_id": cls.shopify_sales_journal.id,
             }
         )
         cls.wf_cod = Wf.create(
@@ -81,6 +110,7 @@ class TestP4Fulfillment(TransactionCase):
                 "register_payment": True,
                 "invoice_timing": "on_delivery",
                 "require_payment_evidence": True,
+                "sales_journal_id": cls.shopify_sales_journal.id,
             }
         )
         cls.wf_safe = Wf.create(
@@ -185,6 +215,17 @@ class TestP4Fulfillment(TransactionCase):
 
     def _order_payload(self, oid, items, gateway="Paymob", financial_status="paid",
                        transactions=None, total_price=0.0):
+        txns = list(transactions or [])
+        if "paymob" in (gateway or "").lower():
+            normalized = []
+            for txn in txns:
+                row = dict(txn)
+                row.setdefault(
+                    "payment_id",
+                    "paymob-%s" % (row.get("id") or oid),
+                )
+                normalized.append(row)
+            txns = normalized
         return {
             "id": oid,
             "name": "#%s" % oid,
@@ -198,7 +239,7 @@ class TestP4Fulfillment(TransactionCase):
             "total_discounts": "0.00",
             "line_items": items,
             "shipping_lines": [],
-            "transactions": transactions or [],
+            "transactions": txns,
         }
 
     def _import(self, oid, items, gateway="Paymob", financial_status="paid",
@@ -216,15 +257,17 @@ class TestP4Fulfillment(TransactionCase):
         return self.env["sale.order"].search([("shopify_order_id", "=", oid)], limit=1)
 
     def _fulfillment(self, fid, lines, location_id=1, status=None):
-        return {
-            "id": fid,
-            "location_id": location_id,
-            "status": status,
-            "line_items": [
-                {"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
-                for (p, q) in lines
-            ],
-        }
+        return stamp_fulfillment(
+            {
+                "id": fid,
+                "location_id": location_id,
+                "status": status,
+                "line_items": [
+                    {"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
+                    for (p, q) in lines
+                ],
+            }
+        )
 
     def _fpayload(self, order_id, fulfillments, fulfillment_status):
         return {
@@ -574,10 +617,19 @@ class TestP4Fulfillment(TransactionCase):
                              total_price=100.0)
         handler = self.env["shopify.webhook.handler"]
         handler.process_webhook_order(
-            {"id": "f15", "order_id": "f15",
-             "line_items": [{"variant_id": self._vid(self.pA),
-                             "sku": self.pA.default_code, "quantity": 1}],
-             "status": "success"},
+            {
+                "id": 9150,
+                "order_id": "f15",
+                "created_at": FULFILLMENT_CREATED_AT,
+                "line_items": [
+                    {
+                        "variant_id": self._vid(self.pA),
+                        "sku": self.pA.default_code,
+                        "quantity": 1,
+                    }
+                ],
+                "status": "success",
+            },
             self.store,
             operation="fulfillment",
             webhook_id="wh-f15",
@@ -588,3 +640,165 @@ class TestP4Fulfillment(TransactionCase):
         self.env["shopify.order.queue"].process_queue()
         self.assertEqual(queue.state, "done")
         self.assertTrue(all(p.state == "done" for p in order.picking_ids))
+
+    # ==================================================================
+    # COD create-path regression — already fulfilled at first import
+    # ==================================================================
+    def _already_fulfilled_cod_payload(self, oid, fid, qty=1):
+        item = self._item(self.pA, qty=qty)
+        self._add_stock(self.pA, 100)
+        payload = self._order_payload(
+            oid,
+            [item],
+            gateway="cash_on_delivery",
+            financial_status="pending",
+            total_price=100.0 * qty,
+        )
+        payload.update(
+            self._fpayload(oid, [self._fulfillment(fid, [(self.pA, qty)])], "fulfilled")
+        )
+        return payload
+
+    def test_16_cod_already_fulfilled_create_posts_one_shopify_invoice(self):
+        # Training/iZone: fulfilled on create = ready for Bosta, not customer delivery.
+        self.store.write({"shopify_fulfillment_means_customer_delivery": False})
+        payload = self._already_fulfilled_cod_payload("f16", 640)
+        ok, err = self.svc.import_shopify_order(self.store, payload)
+        self.assertTrue(ok, err)
+        order = self.env["sale.order"].search(
+            [("shopify_order_id", "=", "f16")], limit=1
+        )
+        posted = order.invoice_ids.filtered(
+            lambda move: move.move_type == "out_invoice" and move.state == "posted"
+        )
+        self.assertEqual(order.state, "sale")
+        shipment = self.env["izone.shipment"].search(
+            [("sale_order_id", "=", order.id)], limit=1
+        )
+        self.assertTrue(shipment)
+        self.assertEqual(shipment.lifecycle_state, "ready_for_bosta_pickup")
+        self.assertFalse(shipment.customer_delivered)
+        self.assertFalse(posted, "COD invoice waits for customer delivery, not Shopify fulfilled")
+
+        trusted_bosta_ingest(shipment, "f16-bosta-handover")
+        self.env["izone.shipment"].on_shopify_shipment_status(order, "delivered")
+        order.invalidate_recordset()
+        posted = order.invoice_ids.filtered(
+            lambda move: move.move_type == "out_invoice" and move.state == "posted"
+        )
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(posted.journal_id, self.shopify_sales_journal)
+        self.assertFalse(
+            self.env["account.payment"].search(
+                [("partner_id", "=", order.partner_id.id)]
+            ),
+            "pending COD fulfillment must not auto-pay",
+        )
+
+        ok, err = self.svc.import_shopify_order(self.store, payload)
+        self.assertTrue(ok, err)
+        order.invalidate_recordset()
+        self.assertEqual(
+            len(order.invoice_ids.filtered(lambda move: move.move_type == "out_invoice")),
+            1,
+            "reprocessing the same CREATE payload must not duplicate invoices",
+        )
+
+    def test_17_cod_fulfilled_with_open_backorder_is_not_invoiced(self):
+        order = self._import(
+            "f17",
+            [self._item(self.pA, qty=2)],
+            gateway="cash_on_delivery",
+            financial_status="pending",
+            total_price=200.0,
+        )
+        result = self.fs.handle_fulfillment(
+            order,
+            self.store,
+            self._fpayload("f17", [self._fulfillment(650, [(self.pA, 1)])], "partial"),
+        )
+        self.assertFalse(result["delivery_completed"])
+        order.shopify_fulfillment_status = "fulfilled"
+        self.assertFalse(self.svc.trigger_invoice_on_delivery(order, self.store))
+        self.assertTrue(any(p.state != "done" for p in order.picking_ids))
+        self.assertFalse(order.invoice_ids)
+
+    def test_18_reconciliation_recovers_once_and_skips_cancelled(self):
+        order = self._import(
+            "f18",
+            [self._item(self.pA, qty=1)],
+            gateway="cash_on_delivery",
+            financial_status="pending",
+            total_price=100.0,
+        )
+        payload = self._fpayload(
+            "f18", [self._fulfillment(660, [(self.pA, 1)])], "fulfilled"
+        )
+        payload.update(
+            {
+                "financial_status": "pending",
+                "payment_gateway_names": ["cash_on_delivery"],
+            }
+        )
+        self.fs.handle_fulfillment(order, self.store, payload)
+        self.assertFalse(order.invoice_ids)
+
+        reconciliation = ShopifyReconciliationService(self.env)
+        trace = llog.LifecycleTrace(op="test")
+        enqueued = reconciliation.reconcile_order(
+            self.store, payload, trace, allow_create=False
+        )
+        self.assertEqual(enqueued, [reconciliation.OP_FULFILLMENT])
+        self.env["shopify.order.queue"].process_queue()
+        order.invalidate_recordset()
+        self.assertEqual(
+            len(order.invoice_ids.filtered(lambda move: move.state == "posted")), 1
+        )
+
+        _existing, operations = reconciliation.detect_operations(
+            self.store, payload, allow_create=False
+        )
+        self.assertFalse(operations, "repeated reconciliation must not enqueue again")
+        self.assertEqual(len(order.invoice_ids), 1)
+
+        cancelled = self._import(
+            "f18-cancelled",
+            [self._item(self.pA, qty=1)],
+            gateway="cash_on_delivery",
+            financial_status="pending",
+            total_price=100.0,
+        )
+        cancelled_payload = self._fpayload(
+            "f18-cancelled",
+            [self._fulfillment(661, [(self.pA, 1)])],
+            "fulfilled",
+        )
+        cancelled_payload.update(
+            {
+                "financial_status": "pending",
+                "payment_gateway_names": ["cash_on_delivery"],
+                "cancelled_at": "2026-09-23T12:00:00+03:00",
+            }
+        )
+        self.fs.handle_fulfillment(cancelled, self.store, cancelled_payload)
+        cancelled.write({"state": "cancel", "shopify_cancelled": True})
+        _existing, operations = reconciliation.detect_operations(
+            self.store, cancelled_payload, allow_create=False
+        )
+        self.assertFalse(operations)
+        self.assertFalse(cancelled.invoice_ids)
+
+    def test_19_missing_sales_journal_fails_closed(self):
+        self.wf_cod.sales_journal_id = False
+        try:
+            payload = self._already_fulfilled_cod_payload("f19", 670)
+            ok, err = self.svc.import_shopify_order(self.store, payload)
+            self.assertTrue(ok, err)
+            order = self.env["sale.order"].search(
+                [("shopify_order_id", "=", "f19")], limit=1
+            )
+            self.assertEqual(order.state, "sale")
+            self.assertTrue(all(p.state == "done" for p in order.picking_ids))
+            self.assertFalse(order.invoice_ids, "must not fall back to another sales journal")
+        finally:
+            self.wf_cod.sales_journal_id = self.shopify_sales_journal.id

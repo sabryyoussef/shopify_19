@@ -1,8 +1,14 @@
 import logging
 
+from odoo.exceptions import UserError
+
 from . import lifecycle_logger as llog
+from .shopify_datetime import parse_shopify_datetime
 
 _logger = logging.getLogger(__name__)
+
+# Empty means migration is still closed: no fulfillment may validate a picking.
+GO_LIVE_CUTOFF_PARAM = "shopify.go_live_cutoff"
 
 # Shopify fulfillment.status values that mean the fulfillment was reversed.
 _REVERSED_STATES = ("cancelled", "canceled", "reversed", "failure", "error")
@@ -62,7 +68,16 @@ class ShopifyFulfillmentService:
     def _outgoing_pickings(self, order):
         return order.picking_ids.filtered(lambda p: p.picking_type_code == "outgoing")
 
-    def _delivery_completed(self, order):
+    def _use_transit_flow(self, order, store=None):
+        if "izone.shipment" not in self.env:
+            return False
+        Shipment = self.env["izone.shipment"]
+        store = store or order.shopify_instance_id
+        return Shipment._use_transit_flow(order=order, store=store)
+
+    def _delivery_completed(self, order, store=None):
+        if self._use_transit_flow(order, store):
+            return order.izone_customer_delivery_completed()
         pickings = self._outgoing_pickings(order)
         if not pickings:
             return False
@@ -186,6 +201,28 @@ class ShopifyFulfillmentService:
                 if demand and not self._ml_done_qty(ml):
                     self._ml_set_done(ml, demand)
 
+    def _migration_stock_validation_allowed(self, fulfillments):
+        """Whether these fulfillments may validate a picking.
+
+        Applies to normal import, historical import, and fulfillment replay,
+        because each of those calls ``handle_fulfillment``. An empty
+        ``shopify.go_live_cutoff`` fails closed. A fulfillment with no
+        ``created_at``, or a ``created_at`` before the cutoff, is not validated.
+        """
+        raw = (
+            self.env["ir.config_parameter"].sudo().get_param(GO_LIVE_CUTOFF_PARAM) or ""
+        ).strip()
+        if not raw:
+            return False
+        cutoff = parse_shopify_datetime(raw)
+        if not cutoff:
+            return False
+        for fulfillment in fulfillments or []:
+            created = parse_shopify_datetime((fulfillment or {}).get("created_at"))
+            if not created or created < cutoff:
+                return False
+        return True
+
     def _validate_pickings_with_done(self, pickings):
         """Validate pickings that have any done qty; auto-create backorders so
         remaining quantities stay pending in a new picking."""
@@ -195,13 +232,25 @@ class ShopifyFulfillmentService:
                 continue
             if not any(self._ml_done_qty(ml) > 0 for ml in picking.move_line_ids):
                 continue
-            res = picking.button_validate()
+            res = picking.with_context(skip_sms=True).button_validate()
             if isinstance(res, dict) and res.get("res_model") == "stock.backorder.confirmation":
                 ctx = dict(res.get("context") or {})
+                ctx["skip_sms"] = True
                 wizard = self.env["stock.backorder.confirmation"].with_context(**ctx).create(
                     {"pick_ids": [(6, 0, picking.ids)]}
                 )
                 wizard.process()
+            elif isinstance(res, dict) and res.get("res_model"):
+                raise UserError(
+                    "Picking %s was not validated: unexpected wizard %s."
+                    % (picking.display_name, res.get("res_model"))
+                )
+            picking.invalidate_recordset(["state"])
+            if picking.state != "done":
+                raise UserError(
+                    "Picking %s is %s after validation; expected done."
+                    % (picking.display_name, picking.state)
+                )
             validated |= picking
         return validated
 
@@ -266,8 +315,50 @@ class ShopifyFulfillmentService:
     # ------------------------------------------------------------------
     # Reversal handling
     # ------------------------------------------------------------------
-    def _handle_reversal(self, order, reversed_ids, trace):
-        completed = self._delivery_completed(order) or any(
+    def _handle_reversal(self, order, reversed_ids, trace, store=None):
+        store = store or order.shopify_instance_id
+        if self._use_transit_flow(order, store):
+            Shipment = self.env["izone.shipment"]
+            wf = Shipment.handle_fulfillment_reversal(order, reversed_ids)
+            mode = wf.get("mode")
+            if mode == "transit_returned":
+                trace.step(
+                    llog.STEP_FULFILLMENT_REVERSAL_DETECTED,
+                    so=order.name,
+                    status="ok",
+                    fulfillment=",".join(reversed_ids),
+                    msg="transit stock returned to WH (workflow)",
+                )
+                return {"ok": True, "reversal": True, "delivery_completed": False}
+            if mode == "customer_return_required":
+                note = "Shopify fulfillment %s reversed/cancelled" % ",".join(reversed_ids)
+                order.write(
+                    {
+                        "shopify_fulfillment_reversal_flagged": True,
+                        "shopify_fulfillment_note": (
+                            note + "; customer delivery done - manual return required"
+                        )[:255],
+                    }
+                )
+                trace.step(
+                    llog.STEP_FULFILLMENT_REVERSAL_DETECTED,
+                    so=order.name,
+                    status="warn",
+                    level=logging.WARNING,
+                    fulfillment=",".join(reversed_ids),
+                    msg="customer delivery completed; flagged for controlled return",
+                )
+                return {"ok": False, "reversal": True, "delivery_completed": True}
+            trace.step(
+                llog.STEP_FULFILLMENT_REVERSAL_DETECTED,
+                so=order.name,
+                status="ok",
+                fulfillment=",".join(reversed_ids),
+                msg="fulfillment reversed before customer delivery (%s)" % mode,
+            )
+            return {"ok": False, "reversal": True, "delivery_completed": False}
+
+        completed = self._delivery_completed(order, store) or any(
             p.state == "done" for p in self._outgoing_pickings(order)
         )
         note = "Shopify fulfillment %s reversed/cancelled" % ",".join(reversed_ids)
@@ -336,7 +427,7 @@ class ShopifyFulfillmentService:
             if (f.get("status") or "").strip().lower() in _REVERSED_STATES and f.get("id")
         ]
         if reversed_ids:
-            return self._handle_reversal(order, reversed_ids, trace)
+            return self._handle_reversal(order, reversed_ids, trace, store=store)
 
         if self._apply_refund_guard(order):
             trace.step(llog.STEP_PICKING_UPDATED, so=order.name, status="noop",
@@ -359,8 +450,13 @@ class ShopifyFulfillmentService:
                 fulfillment=",".join(all_ids),
                 msg="all fulfillment ids already processed",
             )
-            return {"ok": True, "delivery_completed": self._delivery_completed(order),
-                    "mapping_failed": False, "reversal": False, "applied": False}
+            return {
+                "ok": True,
+                "delivery_completed": self._delivery_completed(order, store),
+                "mapping_failed": False,
+                "reversal": False,
+                "applied": False,
+            }
 
         # WP-E: capture inbound tracking numbers regardless of whether the
         # fulfillment carries line-item detail.
@@ -396,16 +492,38 @@ class ShopifyFulfillmentService:
                 msg="mapped %s fulfillment line group(s)" % len(fulfilled_map),
             )
 
+        if not self._migration_stock_validation_allowed(new_fulfillments):
+            trace.step(
+                llog.STEP_PICKING_UPDATED,
+                so=order.name,
+                status="guard",
+                msg="migration stock guard: fulfillment not validated",
+            )
+            return {
+                "ok": True,
+                "delivery_completed": False,
+                "mapping_failed": False,
+                "reversal": False,
+                "applied": False,
+                "stock_guard": True,
+            }
+
         pickings = self._get_pickings(order)
         if not pickings:
             # Nothing open to deliver (already delivered or no stock moves).
             self._mark_processed(order, new_ids)
             trace.step(llog.STEP_PICKING_UPDATED, so=order.name, status="noop",
                        msg="no open pickings; fulfillment_status=%s" % fulfillment_status)
-            return {"ok": True, "delivery_completed": self._delivery_completed(order),
-                    "mapping_failed": False, "reversal": False, "applied": False}
+            return {
+                "ok": True,
+                "delivery_completed": self._delivery_completed(order, store),
+                "mapping_failed": False,
+                "reversal": False,
+                "applied": False,
+            }
 
         is_full = fulfillment_status == "fulfilled"
+        use_transit = self._use_transit_flow(order, store)
         if fulfilled_map:
             self._set_map_quantities(order, pickings, fulfilled_map)
             if is_full:
@@ -417,16 +535,29 @@ class ShopifyFulfillmentService:
             trace.step(llog.STEP_PICKING_UPDATED, so=order.name, status="noop",
                        msg="fulfillment_status=%s (no line detail; no validation)" % fulfillment_status)
             self._mark_processed(order, new_ids)
-            return {"ok": True, "delivery_completed": self._delivery_completed(order),
-                    "mapping_failed": False, "reversal": False, "applied": False}
+            return {
+                "ok": True,
+                "delivery_completed": self._delivery_completed(order, store),
+                "mapping_failed": False,
+                "reversal": False,
+                "applied": False,
+            }
 
-        validated = self._validate_pickings_with_done(order.picking_ids.filtered(
-            lambda p: p.state not in ("done", "cancel")
-        ))
-        self._mark_processed(order, new_ids)
-        self._mark_shopify_origin(order)
-
-        delivery_completed = self._delivery_completed(order)
+        open_pickings = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        if use_transit:
+            shipment = self.env["izone.shipment"].on_shopify_marked_fulfilled_ready_for_bosta(order)
+            # Shopify Fulfilled is warehouse readiness only. Physical stock
+            # handover is exclusively driven by an authenticated carrier
+            # pickup event.
+            validated = self.env["stock.picking"]
+            self._mark_processed(order, new_ids)
+            self._mark_shopify_origin(order)
+            delivery_completed = self._delivery_completed(order, store)
+        else:
+            validated = self._validate_pickings_with_done(open_pickings)
+            self._mark_processed(order, new_ids)
+            self._mark_shopify_origin(order)
+            delivery_completed = self._delivery_completed(order, store)
         step = llog.STEP_FULFILLMENT_APPLIED if is_full else llog.STEP_PARTIAL_FULFILLMENT_APPLIED
         trace.step(
             step,

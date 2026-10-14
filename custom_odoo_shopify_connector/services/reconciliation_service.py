@@ -58,6 +58,7 @@ class ShopifyReconciliationService:
     OP_CREATE = llog.OP_CREATE
     OP_UPDATE = llog.OP_UPDATE
     OP_FULFILLMENT = llog.OP_FULFILLMENT
+    OP_CANCELLATION = llog.OP_CANCELLATION
 
     def __init__(self, env):
         self.env = env
@@ -138,7 +139,93 @@ class ShopifyReconciliationService:
     # ------------------------------------------------------------------
     # Operation detection
     # ------------------------------------------------------------------
-    def detect_operations(self, store, order, allow_create=True):
+    def _needs_cod_invoice_recovery(self, store, existing, payload):
+        """Return True for a safely recoverable delivered COD sale order.
+
+        Recovery deliberately reuses the fulfillment queue path; that path calls
+        the idempotent invoice-on-delivery hook and never records COD payment from
+        fulfillment alone.
+        """
+        payload = payload or {}
+        financial_status = (payload.get("financial_status") or "").strip().lower()
+        fulfillment_status = (
+            payload.get("fulfillment_status")
+            or existing.shopify_fulfillment_status
+            or ""
+        ).strip().lower()
+
+        if (
+            existing.state != "sale"
+            or existing.invoice_status != "to invoice"
+            or existing.shopify_cancelled
+            or existing.shopify_refunded
+            or payload.get("cancelled_at")
+            or financial_status in ("refunded", "partially_refunded", "voided")
+            or fulfillment_status != "fulfilled"
+            or not self.import_service._delivery_completed(existing, store)
+        ):
+            return False
+
+        valid_invoices = existing.invoice_ids.filtered(
+            lambda move: move.move_type == "out_invoice" and move.state != "cancel"
+        )
+        if valid_invoices:
+            return False
+
+        gateway = self.import_service._resolve_gateway_record(store, payload)
+        gateway_name = self.import_service._extract_gateway_name(payload)
+        if self.import_service._gateway_category(gateway, gateway_name) != "cod":
+            return False
+
+        workflow = self.import_service.get_financial_workflow(store, payload)
+        return bool(
+            workflow
+            and workflow.invoice_timing == "on_delivery"
+            and workflow.create_invoice
+            and workflow.validate_invoice
+        )
+
+    def _should_create_on_scan(self, store, order, discover_rapid_fulfillment=False):
+        """Whether a created-order scan may enqueue CREATE.
+
+        The store fulfillment filter still rejects already-shipped orders for
+        manual and historical imports. A created-at scan only sees orders
+        inside the checkpoint window, so a fulfilled order in that window is a
+        new order that was shipped before the next poll, not the old catalog.
+        Orders already cancelled before Fresh ever saw them are not created.
+        """
+        payload = order or {}
+        if self.import_service.before_import_cutoff(store, payload):
+            return False
+        if payload.get("cancelled_at"):
+            return False
+        if (payload.get("financial_status") or "").strip().lower() == "voided":
+            return False
+        if self.import_service.should_import_order(store, payload):
+            return True
+        if not discover_rapid_fulfillment:
+            return False
+        status = (payload.get("fulfillment_status") or "").strip().lower()
+        return status in ("fulfilled", "partial")
+
+    def _cancellation_needed(self, order, payload):
+        """Pre-delivery Shopify void that polling must not leave open.
+
+        Customer-delivered orders stay on the refund path. This does not
+        cancel a delivered sale just because a later payload is re-read.
+        """
+        from .refund_sync_service import RefundSyncService
+
+        service = RefundSyncService(self.env)
+        if not service.payload_is_cancelled(payload):
+            return False
+        if not order or order.state == "cancel" or order.shopify_cancelled:
+            return False
+        if service.customer_already_received(order):
+            return False
+        return True
+
+    def detect_operations(self, store, order, allow_create=True, discover_rapid_fulfillment=False):
         """Return (existing_order, [(op, reason), ...]) for a polled order.
 
         Existing-order reconciliation is NOT gated by should_import_order; only a
@@ -148,8 +235,15 @@ class ShopifyReconciliationService:
         ops = []
 
         if not existing:
-            if allow_create and self.import_service.should_import_order(store, order):
-                ops.append((self.OP_CREATE, "new_order"))
+            if allow_create and self._should_create_on_scan(
+                store, order, discover_rapid_fulfillment=discover_rapid_fulfillment
+            ):
+                reason = (
+                    "rapid_fulfillment"
+                    if not self.import_service.should_import_order(store, order)
+                    else "new_order"
+                )
+                ops.append((self.OP_CREATE, reason))
             return existing, ops
 
         # UPDATE detection via updated_at vs stored baseline.
@@ -174,8 +268,23 @@ class ShopifyReconciliationService:
         if fstatus in ("fulfilled", "partial"):
             if new_fids:
                 ops.append((self.OP_FULFILLMENT, "new_fulfillment_ids=%s" % ",".join(new_fids)))
-            elif not fids and not self.import_service._delivery_completed(existing):
+            elif not fids and not self.import_service._delivery_completed(existing, store):
                 ops.append((self.OP_FULFILLMENT, "status=%s (no ids, delivery pending)" % fstatus))
+
+        # Self-heal the historical stuck state: Shopify fulfillment was already
+        # consumed and all outgoing pickings are done, but no invoice exists.
+        # Re-enqueueing fulfillment is safe: fulfillment IDs and invoice lookup
+        # are both idempotent, and the queue path never auto-pays pending COD.
+        if (
+            not any(op == self.OP_FULFILLMENT for op, _reason in ops)
+            and self._needs_cod_invoice_recovery(store, existing, order)
+        ):
+            ops.append((self.OP_FULFILLMENT, "delivered_cod_missing_invoice"))
+
+        if self._cancellation_needed(existing, order):
+            # A void must not also validate a delivery in the same poll.
+            ops = [item for item in ops if item[0] != self.OP_FULFILLMENT]
+            ops.append((self.OP_CANCELLATION, "shopify_cancelled"))
 
         return existing, ops
 
@@ -223,8 +332,15 @@ class ShopifyReconciliationService:
         trace.step(step, op=op, shop_order=oid, queue=queue.id, status="ok", msg=reason)
         return queue
 
-    def reconcile_order(self, store, order, trace, allow_create=True, dry_run=False):
-        existing, ops = self.detect_operations(store, order, allow_create=allow_create)
+    def reconcile_order(
+        self, store, order, trace, allow_create=True, dry_run=False, discover_rapid_fulfillment=False
+    ):
+        existing, ops = self.detect_operations(
+            store,
+            order,
+            allow_create=allow_create,
+            discover_rapid_fulfillment=discover_rapid_fulfillment,
+        )
         oid = str(order.get("id") or "")
         if not ops:
             if existing:
@@ -249,7 +365,16 @@ class ShopifyReconciliationService:
             minutes = _DEFAULT_OVERLAP_MIN
         return timedelta(minutes=max(0, int(minutes or 0)))
 
-    def _scan(self, store, checkpoint_field, filter_key, ts_key, allow_create, correlation_id=None):
+    def _scan(
+        self,
+        store,
+        checkpoint_field,
+        filter_key,
+        ts_key,
+        allow_create,
+        correlation_id=None,
+        discover_rapid_fulfillment=False,
+    ):
         """Shared created/updated scan.
 
         - checkpoint_field: store field holding the checkpoint datetime.
@@ -268,8 +393,9 @@ class ShopifyReconciliationService:
 
         prev_checkpoint = getattr(store, checkpoint_field, False)
         params = {"limit": 250}
-        # updated scan needs status=any so fulfilled/closed orders are returned.
-        if filter_key == "updated_at_min":
+        # status=any so a just-fulfilled or just-voided order is visible.
+        # The created_at / updated_at window still excludes the old catalog.
+        if filter_key == "updated_at_min" or discover_rapid_fulfillment:
             params["status"] = "any"
         base = prev_checkpoint or store.order_import_start_date
         if base:
@@ -289,16 +415,39 @@ class ShopifyReconciliationService:
         )
 
         max_ts = None
+        hold_ts = None
         enqueued_total = 0
         try:
             for orders in self._iter_pages(client, trace, **params):
                 for order in orders:
-                    enqueued_total += len(
-                        self.reconcile_order(store, order, trace, allow_create=allow_create)
+                    existing = self._find_order(store, str(order.get("id") or ""))
+                    must_import = (
+                        discover_rapid_fulfillment
+                        and allow_create
+                        and not existing
+                        and self._should_create_on_scan(
+                            store, order, discover_rapid_fulfillment=True
+                        )
                     )
+                    enqueued_ops = self.reconcile_order(
+                        store,
+                        order,
+                        trace,
+                        allow_create=allow_create,
+                        discover_rapid_fulfillment=discover_rapid_fulfillment,
+                    )
+                    enqueued_total += len(enqueued_ops)
                     ts = _parse_shopify_dt(order.get(ts_key))
+                    if must_import and self.OP_CREATE not in enqueued_ops:
+                        if ts and (hold_ts is None or ts < hold_ts):
+                            hold_ts = ts
+                        continue
                     if ts and (max_ts is None or ts > max_ts):
                         max_ts = ts
+            if hold_ts is not None:
+                cap = hold_ts - timedelta(seconds=1)
+                if max_ts is None or max_ts > cap:
+                    max_ts = cap if not prev_checkpoint or cap > fields.Datetime.to_datetime(prev_checkpoint) else None
         except Exception as exc:
             _logger.exception("Polling scan failed (store=%s field=%s)", store.id, checkpoint_field)
             trace.step(
@@ -314,10 +463,17 @@ class ShopifyReconciliationService:
             return {"pages": 0, "enqueued": enqueued_total, "advanced": False}
 
         # Advance checkpoint only after all pages processed successfully.
+        # Never move the checkpoint backwards: overlap windows can return
+        # older skipped orders whose timestamps must not rewind go-live cutoff.
         advanced = False
         if max_ts is not None:
-            store.write({checkpoint_field: max_ts})
-            advanced = True
+            prev_dt = (
+                fields.Datetime.to_datetime(prev_checkpoint) if prev_checkpoint else None
+            )
+            new_ts = max_ts if not prev_dt or max_ts > prev_dt else prev_dt
+            if not prev_dt or new_ts > prev_dt:
+                store.write({checkpoint_field: new_ts})
+                advanced = True
             trace.step(
                 llog.STEP_POLLING_CHECKPOINT_ADVANCED,
                 status="ok",
@@ -325,7 +481,7 @@ class ShopifyReconciliationService:
                 % (
                     checkpoint_field,
                     fields.Datetime.to_string(prev_checkpoint) if prev_checkpoint else "none",
-                    fields.Datetime.to_string(max_ts),
+                    fields.Datetime.to_string(new_ts),
                     enqueued_total,
                 ),
             )
@@ -341,6 +497,7 @@ class ShopifyReconciliationService:
             ts_key="created_at",
             allow_create=True,
             correlation_id=correlation_id,
+            discover_rapid_fulfillment=True,
         )
 
     def scan_updated_orders(self, store, correlation_id=None):

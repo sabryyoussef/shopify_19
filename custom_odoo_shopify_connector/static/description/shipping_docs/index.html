@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Shipping Documentation Index — Training</title>
+<style>
+  :root {
+    --ink: #1a2332;
+    --muted: #516174;
+    --brand: #0b3d5c;
+    --accent: #1f6f8b;
+    --line: #d5e3ec;
+    --card: #ffffff;
+    --bg: #f3f7fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at top left, #e7f3f8 0%, transparent 42%),
+      linear-gradient(180deg, #f7fbfd 0%, var(--bg) 100%);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
+  header {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px 28px 22px;
+    box-shadow: 0 10px 30px rgba(11, 61, 92, 0.06);
+  }
+  .badge {
+    display: inline-block;
+    background: var(--brand);
+    color: #fff;
+    font-family: system-ui, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    padding: 6px 12px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 3vw, 2.2rem); color: var(--brand); }
+  .lead { margin: 0; color: var(--muted); font-size: 1.05rem; }
+  .example {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #fff8eb;
+    border: 1px solid #f0d7a8;
+    color: #6a4b12;
+    font-family: system-ui, sans-serif;
+    font-size: 0.95rem;
+  }
+  h2 {
+    margin: 34px 0 14px;
+    color: var(--brand);
+    font-size: 1.35rem;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 6px;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  a.card {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 18px 16px;
+  }
+  a.card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 12px 24px rgba(31, 111, 139, 0.12); }
+  a.card .kicker { font-family: system-ui, sans-serif; font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+  a.card strong { display: block; font-size: 1.08rem; color: var(--brand); margin-bottom: 6px; }
+  a.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .shot { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .shot img { display: block; width: 100%; height: 180px; object-fit: cover; object-position: top; background: #eef2f5; border-bottom: 1px solid var(--line); }
+  .shot .meta { padding: 12px 14px 14px; }
+  .shot .meta strong { display: block; color: var(--brand); margin-bottom: 4px; font-size: 0.98rem; }
+  .shot .meta span { color: var(--muted); font-size: 0.9rem; }
+  .shot a { color: var(--accent); font-family: system-ui, sans-serif; font-size: 0.88rem; }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 0; }
+  .list a {
+    display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px;
+    text-decoration: none; color: var(--brand); border-top: 1px solid var(--line);
+    font-family: system-ui, sans-serif; font-size: 0.95rem;
+  }
+  .list a:first-child { border-top: 0; }
+  .list a:hover { background: #f4fafc; }
+  .list a span { color: var(--muted); }
+  footer { margin-top: 36px; color: var(--muted); font-size: 0.9rem; font-family: system-ui, sans-serif; }
+  .ar-note { direction: rtl; font-family: "Noto Naskh Arabic", "Amiri", Georgia, serif; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge">Training documentation · beginner guide</div>
+      <h1>Shipping — Documentation Index</h1>
+      <p class="lead">
+        A simple guide for someone who does not know Odoo.
+        It shows the difference between handing the box to the shipping company and the customer actually receiving it.
+      </p>
+      <div class="example">
+        Practice example: one product + <strong>shipping 70 EGP</strong>.
+        <strong>Shipment Outcome</strong> is on the sale order, under the customer name.
+        Delivered <strong>0.00</strong> means the customer does not have the product.
+        Delivered <strong>1.00</strong> means the customer received it.
+      </div>
+    </header>
+
+    <h2>User guides</h2>
+    <div class="grid">
+      <a class="card" href="shipping_user_guide_en.html">
+        <div class="kicker">English · HTML</div>
+        <strong>Open English guide</strong>
+        <p>Short steps, pictures, and the practice orders you can click.</p>
+      </a>
+      <a class="card" href="shipping_user_guide_ar.html">
+        <div class="kicker">العربية · HTML</div>
+        <strong class="ar-note">افتح الدليل بالعربية</strong>
+        <p class="ar-note">شرح بالصور لشخص لا يعرف أودو، مع روابط طلبات التدريب.</p>
+      </a>
+    </div>
+
+    <h2>Key screenshots</h2>
+    <div class="shots">
+      <div class="shot">
+        <a href="screenshots/00_two_moments.png"><img src="screenshots/00_two_moments.png" alt="Two moments"/></a>
+        <div class="meta"><strong>The two moments</strong><span>Warehouse → shipping company → customer</span><br/><a href="screenshots/00_two_moments.png">Open full image</a></div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/01_where_is_shipment_outcome.png"><img src="screenshots/01_where_is_shipment_outcome.png" alt="Where is Shipment Outcome"/></a>
+        <div class="meta"><strong>Where is Shipment Outcome?</strong><span>Under Customer, on the left</span><br/><a href="screenshots/01_where_is_shipment_outcome.png">Open full image</a></div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/03_with_the_courier.png"><img src="screenshots/03_with_the_courier.png" alt="With the courier"/></a>
+        <div class="meta"><strong>With the shipping company</strong><span>In transit. Customer Delivered is empty.</span><br/><a href="screenshots/03_with_the_courier.png">Open full image</a></div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/04_customer_received.png"><img src="screenshots/04_customer_received.png" alt="Customer received"/></a>
+        <div class="meta"><strong>Customer received it</strong><span>Delivered 1.00. Invoice still not created.</span><br/><a href="screenshots/04_customer_received.png">Open full image</a></div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/06_returned_to_warehouse.png"><img src="screenshots/06_returned_to_warehouse.png" alt="Returned to warehouse"/></a>
+        <div class="meta"><strong>Customer refused</strong><span>Box came back to the warehouse</span><br/><a href="screenshots/06_returned_to_warehouse.png">Open full image</a></div>
+      </div>
+      <div class="shot">
+        <a href="screenshots/08_shipping_70_stays.png"><img src="screenshots/08_shipping_70_stays.png" alt="Shipping 70 stays"/></a>
+        <div class="meta"><strong>Shipping 70 stays</strong><span>Product quantity 0. Total 70.</span><br/><a href="screenshots/08_shipping_70_stays.png">Open full image</a></div>
+      </div>
+    </div>
+
+    <h2>Open a practice order</h2>
+    <div class="list">
+      <a href="https://training.37.61.219.169.nip.io/odoo/orders/4220">UAT-SW-DELIVER — customer received <span>Sale order</span></a>
+      <a href="https://training.37.61.219.169.nip.io/odoo/orders/4221">UAT-SW-REFUSE — customer refused <span>Sale order</span></a>
+      <a href="https://training.37.61.219.169.nip.io/odoo/orders/4222">UAT-SW-UNREACH — could not reach the customer <span>Sale order</span></a>
+      <a href="https://training.37.61.219.169.nip.io/odoo/orders/4223">UAT-SW-SHOPUPD — product 0, shipping 70 <span>Sale order</span></a>
+    </div>
+
+    <footer>
+      Training only · not real customer orders · Production was not changed.
+    </footer>
+  </div>
+</body>
+</html>

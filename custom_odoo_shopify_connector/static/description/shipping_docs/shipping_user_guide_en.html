@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Shipping in Odoo — Simple Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.6; color: #1a2332; margin: 0; background: #f4f7fa; }
+  .page { max-width: 980px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 30px; color: #0b3d5c; text-align: center; margin: 0 0 8px; }
+  h2 { font-size: 22px; color: #0b3d5c; border-bottom: 3px solid #1f6f8b; padding-bottom: 6px; margin-top: 32px; }
+  h3 { font-size: 18px; color: #1f6f8b; margin-top: 20px; }
+  .cover { text-align: center; padding: 36px 22px; border: 4px solid #0b3d5c; border-radius: 12px; background: linear-gradient(180deg,#f4fafc,#fff 70%); margin-bottom: 22px; }
+  .badge { display: inline-block; background: #0b3d5c; color: #fff; padding: 6px 16px; border-radius: 18px; font-size: 13px; font-family: system-ui, sans-serif; margin-bottom: 12px; }
+  .subtitle { font-size: 17px; color: #3a5568; }
+  .callout { border-left: 5px solid #1f6f8b; background: #eef7fa; padding: 12px 16px; margin: 14px 0; border-radius: 0 8px 8px 0; }
+  .callout.ok { border-left-color: #1f7a45; background: #eef8f1; }
+  .callout.warn { border-left-color: #c47a12; background: #fff8eb; }
+  .shot { margin: 16px 0 8px; text-align: center; background: #fff; border-radius: 10px; padding: 8px; }
+  .shot img { max-width: 100%; border: 1px solid #c9d6e0; border-radius: 6px; }
+  .caption { font-size: 14px; color: #334155; margin: 6px 0 18px; text-align: center; font-style: italic; }
+  ol.steps li, ul.check li { margin: 8px 0; }
+  table.simple { width: 100%; border-collapse: collapse; margin: 12px 0; background: #fff; }
+  table.simple th, table.simple td { border: 1px solid #c9d6e0; padding: 8px 10px; text-align: left; vertical-align: top; }
+  table.simple th { background: #eef7fa; color: #0b3d5c; }
+  a { color: #1f6f8b; }
+  .footer-note { font-size: 13px; color: #64748b; margin-top: 28px; border-top: 1px solid #e2e8f0; padding-top: 10px; font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="cover">
+  <div class="badge">Training guide · you do not need to know Odoo</div>
+  <h1>When did the customer actually receive the box?</h1>
+  <p class="subtitle">Giving the box to the shipping company is not the same as the customer receiving it.</p>
+  <p class="subtitle">Example used in every picture: one product + <strong>shipping 70 EGP</strong>.</p>
+</div>
+
+<div class="callout warn">
+  <strong>Use Training only.</strong> The address in your browser should start with <strong>training.</strong>
+  These practice orders are fake. They are not real customers.
+</div>
+
+<h2>1. The only idea you need</h2>
+<div class="shot"><img src="screenshots/00_two_moments.png" alt="Warehouse, shipping company, then customer"/></div>
+<p class="caption">Warehouse, then the shipping company, then the customer. A refusal goes back to the warehouse.</p>
+<ul class="check">
+  <li>The box left our warehouse and is with the shipping company. The customer does <strong>not</strong> have it yet.</li>
+  <li>The customer received the box. Only then is the product “delivered”.</li>
+  <li>The customer refused, or nobody was home. The box comes back. The customer still does not have it.</li>
+</ul>
+
+<h2>2. Where is Shipment Outcome?</h2>
+<p>It is on the sale order, on the left side, <strong>directly under Customer</strong>.</p>
+<ol class="steps">
+  <li>Click <strong>Sales</strong> at the top.</li>
+  <li>Search for <a href="https://training.37.61.219.169.nip.io/odoo/orders/4221"><strong>UAT-SW-REFUSE</strong></a>.</li>
+  <li>Look under the customer name. You will see the words <strong>Shipment Outcome</strong>.</li>
+</ol>
+<div class="shot"><img src="screenshots/01_where_is_shipment_outcome.png" alt="Shipment Outcome under Customer"/></div>
+<p class="caption">The orange box is Shipment Outcome. On this practice order it says Rejected.</p>
+
+<table class="simple">
+  <tr><th>The words you see</th><th>What they mean in plain language</th></tr>
+  <tr><td>In progress</td><td>The box is with the shipping company. The customer does not have it.</td></tr>
+  <tr><td>Delivered</td><td>The customer received the box.</td></tr>
+  <tr><td>Rejected</td><td>The customer refused the box.</td></tr>
+  <tr><td>Returned</td><td>The box came back to us.</td></tr>
+  <tr><td>Empty / nothing written</td><td>The box has not left for the customer yet.</td></tr>
+</table>
+
+<h2>3. The Delivered column</h2>
+<p>Stay on the same sale order. Open the <strong>Order Lines</strong> tab. Find the column named <strong>Delivered</strong>.</p>
+<ul class="check">
+  <li><strong>0.00</strong> means the customer does not have the product.</li>
+  <li><strong>1.00</strong> means the customer has the product.</li>
+  <li>The shipping line can stay <strong>70</strong> even when Delivered is 0.00. Shipping is the delivery fee, not a second product.</li>
+</ul>
+<div class="shot"><img src="screenshots/02_refused_delivered_zero.png" alt="Delivered zero and shipping 70"/></div>
+<p class="caption">Customer refused. Product Delivered is 0.00. Shipping is still 70.</p>
+
+<h2>4. The box is with the shipping company</h2>
+<ol class="steps">
+  <li>Click <strong>Inventory</strong> at the top.</li>
+  <li>Click <strong>Shipment Lifecycles</strong>.</li>
+  <li>Open <a href="https://training.37.61.219.169.nip.io/odoo/action-969/718">Shipment UAT-SW-DELIVER</a> and look at the picture below, which was taken while it was still on the road.</li>
+</ol>
+<div class="shot"><img src="screenshots/03_with_the_courier.png" alt="In transit, customer not delivered"/></div>
+<p class="caption">In transit. Customer Delivered is empty. The move is from our warehouse to Courier/Transit.</p>
+<div class="callout ok">
+  If you only see this, do nothing on the invoice. The customer has not received the order.
+</div>
+
+<h2>5. The customer received the box</h2>
+<p>Open <a href="https://training.37.61.219.169.nip.io/odoo/orders/4220"><strong>UAT-SW-DELIVER</strong></a>.</p>
+<div class="shot"><img src="screenshots/04_customer_received.png" alt="Product delivered 1, invoiced still 0"/></div>
+<p class="caption">Shipment Outcome is Delivered. The product Delivered column is 1.00. Invoiced is still 0.00.</p>
+<div class="shot"><img src="screenshots/05_customer_delivered_tick.png" alt="Customer Delivered ticked"/></div>
+<p class="caption">On Shipment Lifecycles, Customer Delivered is ticked only at this moment.</p>
+<div class="callout warn">
+  <strong>Tell Finance / IT:</strong> the product is delivered, but Odoo did <strong>not</strong> create the invoice by itself.
+  The button <strong>Create Invoice</strong> is still on the screen. Do not register a payment unless Finance asks you to.
+</div>
+
+<h2>6. The customer refused</h2>
+<p>Open <a href="https://training.37.61.219.169.nip.io/odoo/orders/4221"><strong>UAT-SW-REFUSE</strong></a>. Shipment Outcome says <strong>Rejected</strong>. Delivered stays <strong>0.00</strong>.</p>
+<p>Then open <a href="https://training.37.61.219.169.nip.io/odoo/action-969/719">its shipment</a> and click the <strong>Returns</strong> tab.</p>
+<div class="shot"><img src="screenshots/06_returned_to_warehouse.png" alt="Return from courier to warehouse"/></div>
+<p class="caption">Returned To Stock is ticked. Customer Delivered is empty. The box came back to WH/Stock.</p>
+
+<h2>7. Nobody answers, or the address is wrong</h2>
+<p>Open shipment <a href="https://training.37.61.219.169.nip.io/odoo/action-969/720">UAT-SW-UNREACH</a>.</p>
+<div class="shot"><img src="screenshots/07_unreachable.png" alt="Unreachable, not delivered"/></div>
+<p class="caption">Unreachable means we could not complete the delivery. The customer does not have the product. The box is still with the shipping company until it is sent back.</p>
+<p>After it is sent back, the same screen changes to <strong>Returned to stock</strong>, the same way as a refusal. Open the sale order <a href="https://training.37.61.219.169.nip.io/odoo/orders/4222">UAT-SW-UNREACH</a>: Delivered stays 0.00 and Shipment Outcome becomes Returned.</p>
+
+<h2>8. The 70 EGP shipping fee</h2>
+<p>Open <a href="https://training.37.61.219.169.nip.io/odoo/orders/4223"><strong>UAT-SW-SHOPUPD</strong></a>.</p>
+<div class="shot"><img src="screenshots/08_shipping_70_stays.png" alt="Product quantity 0 and shipping 70"/></div>
+<p class="caption">The product quantity is 0 because it came back. Shipping is still 70. The total at the bottom is 70.</p>
+<div class="callout">
+  The 70 did not disappear. On these practice orders there is no customer invoice yet, so the 70 is still written on the sale order. It was not turned into a credit note.
+</div>
+
+<h2>9. If the same news arrives twice</h2>
+<p>Sending the same “refused”, “delivered”, or “returned” message again does not create a second return, a second invoice, or a second 70 EGP shipping line. You should still see one line of 70.</p>
+
+<h2>10. What you should not press</h2>
+<div class="callout warn">
+  On a delivery transfer, do not press the purple <strong>Validate</strong> button just because the box left the warehouse.
+  That old button gives the product to the customer immediately. The new way waits until the customer really receives it.
+</div>
+
+<h2>Practice orders</h2>
+<table class="simple">
+  <tr><th>Open this</th><th>What you should see</th></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4220">UAT-SW-DELIVER</a></td><td>Customer received it. Delivered = 1.00. Invoice not created.</td></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4221">UAT-SW-REFUSE</a></td><td>Rejected. Delivered = 0.00. Shipping 70. Box is back in the warehouse.</td></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4222">UAT-SW-UNREACH</a></td><td>Returned after nobody could be reached. Delivered = 0.00.</td></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4223">UAT-SW-SHOPUPD</a></td><td>Product quantity 0. Shipping 70. Total 70.</td></tr>
+</table>
+
+<p class="footer-note">Training only. These are practice orders, not real customers. Production was not changed.</p>
+</div>
+</body>
+</html>

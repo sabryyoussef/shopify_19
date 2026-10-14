@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>الشحن في أودو — دليل بسيط</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Naskh Arabic", "Amiri", Tahoma, sans-serif; font-size: 18px; line-height: 1.8; color: #1a2332; margin: 0; background: #f4f7fa; }
+  .page { max-width: 980px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 32px; color: #0b3d5c; text-align: center; margin: 0 0 8px; }
+  h2 { font-size: 24px; color: #0b3d5c; border-bottom: 3px solid #1f6f8b; padding-bottom: 6px; margin-top: 32px; }
+  h3 { font-size: 20px; color: #1f6f8b; }
+  .cover { text-align: center; padding: 36px 22px; border: 4px solid #0b3d5c; border-radius: 12px; background: linear-gradient(180deg,#f4fafc,#fff 70%); margin-bottom: 22px; }
+  .badge { display: inline-block; background: #0b3d5c; color: #fff; padding: 6px 16px; border-radius: 18px; font-size: 14px; margin-bottom: 12px; }
+  .subtitle { font-size: 18px; color: #3a5568; }
+  .callout { border-right: 5px solid #1f6f8b; background: #eef7fa; padding: 12px 16px; margin: 14px 0; border-radius: 8px 0 0 8px; }
+  .callout.ok { border-right-color: #1f7a45; background: #eef8f1; }
+  .callout.warn { border-right-color: #c47a12; background: #fff8eb; }
+  .shot { margin: 16px 0 8px; text-align: center; background: #fff; border-radius: 10px; padding: 8px; }
+  .shot img { max-width: 100%; border: 1px solid #c9d6e0; border-radius: 6px; }
+  .caption { font-size: 15px; color: #334155; margin: 6px 0 18px; text-align: center; }
+  ol.steps li, ul.check li { margin: 8px 0; }
+  table.simple { width: 100%; border-collapse: collapse; margin: 12px 0; background: #fff; }
+  table.simple th, table.simple td { border: 1px solid #c9d6e0; padding: 8px 10px; text-align: right; vertical-align: top; }
+  table.simple th { background: #eef7fa; color: #0b3d5c; }
+  a { color: #1f6f8b; }
+  .footer-note { font-size: 14px; color: #64748b; margin-top: 28px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="cover">
+  <div class="badge">دليل التدريب · لا تحتاج أن تعرف أودو</div>
+  <h1>متى استلم العميل الشحنة فعلًا؟</h1>
+  <p class="subtitle">تسليم الشحنة لشركة الشحن ليس هو استلام العميل.</p>
+  <p class="subtitle">المثال في كل الصور: منتج واحد + <strong>شحن 70 جنيه</strong>.</p>
+</div>
+
+<div class="callout warn">
+  <strong>التدريب فقط.</strong> عنوان المتصفح لازم يبدأ بـ <strong>training.</strong>
+  الطلبات دي تجريبية، وليست طلبات عملاء حقيقيين.
+</div>
+
+<h2>1. الفكرة الوحيدة المطلوبة</h2>
+<div class="shot"><img src="screenshots/00_two_moments.png" alt="من المخزن إلى شركة الشحن ثم العميل"/></div>
+<p class="caption">المخزن، ثم شركة الشحن، ثم العميل. لو العميل رفض، الشحنة ترجع للمخزن.</p>
+<ul class="check">
+  <li>الكرتونة خرجت من مخزننا وهي مع شركة الشحن. العميل لسه ما استلمهاش.</li>
+  <li>العميل استلم الكرتونة. ساعتها بس المنتج يبقى «تم تسليمه».</li>
+  <li>العميل رفض، أو محدش كان موجود. الكرتونة ترجع. العميل برضه ما استلمهاش.</li>
+</ul>
+
+<h2>2. فين Shipment Outcome؟</h2>
+<p>موجود على أمر البيع، على الشمال، <strong>تحت اسم العميل مباشرة</strong>.</p>
+<ol class="steps">
+  <li>اضغط <strong>Sales</strong> من فوق.</li>
+  <li>ابحث عن <a href="https://training.37.61.219.169.nip.io/odoo/orders/4221"><strong>UAT-SW-REFUSE</strong></a>.</li>
+  <li>تحت اسم العميل هتلاقي الكلام <strong>Shipment Outcome</strong>.</li>
+</ol>
+<div class="shot"><img src="screenshots/01_where_is_shipment_outcome.png" alt="مكان Shipment Outcome"/></div>
+<p class="caption">المربع البرتقالي هو Shipment Outcome. في الطلب ده مكتوب Rejected، يعني العميل رفض.</p>
+
+<table class="simple">
+  <tr><th>الكلمة على الشاشة</th><th>معناها ببساطة</th></tr>
+  <tr><td>In progress</td><td>الكرتونة مع شركة الشحن. العميل ما استلمهاش.</td></tr>
+  <tr><td>Delivered</td><td>العميل استلم الكرتونة.</td></tr>
+  <tr><td>Rejected</td><td>العميل رفض الكرتونة.</td></tr>
+  <tr><td>Returned</td><td>الكرتونة رجعت لنا.</td></tr>
+  <tr><td>فاضي</td><td>الكرتونة لسه ما خرجتش للعميل.</td></tr>
+</table>
+
+<h2>3. عمود Delivered</h2>
+<p>نفس أمر البيع. افتح تبويب <strong>Order Lines</strong>. دور على العمود اسمه <strong>Delivered</strong>.</p>
+<ul class="check">
+  <li><strong>0.00</strong> يعني العميل ما استلمش المنتج.</li>
+  <li><strong>1.00</strong> يعني العميل استلم المنتج.</li>
+  <li>سطر الشحن ممكن يفضل <strong>70</strong> حتى لو Delivered = 0.00. الشحن هو مصاريف التوصيل، مش منتج تاني.</li>
+</ul>
+<div class="shot"><img src="screenshots/02_refused_delivered_zero.png" alt="Delivered صفر والشحن 70"/></div>
+<p class="caption">العميل رفض. Delivered للمنتج = 0.00. الشحن لسه 70.</p>
+
+<h2>4. الكرتونة مع شركة الشحن</h2>
+<ol class="steps">
+  <li>اضغط <strong>Inventory</strong> من فوق.</li>
+  <li>اضغط <strong>Shipment Lifecycles</strong>.</li>
+  <li>الصورة تحت اتاخدت والطلب لسه في الطريق. الشاشة نفسها: <a href="https://training.37.61.219.169.nip.io/odoo/action-969/718">Shipment UAT-SW-DELIVER</a>.</li>
+</ol>
+<div class="shot"><img src="screenshots/03_with_the_courier.png" alt="In transit والعميل لم يستلم"/></div>
+<p class="caption">In transit يعني مع شركة الشحن. مربع Customer Delivered فاضي. الحركة من مخزننا إلى Courier/Transit.</p>
+<div class="callout ok">لو شايف كده بس، متعملش فاتورة. العميل لسه ما استلمش.</div>
+
+<h2>5. العميل استلم الكرتونة</h2>
+<p>افتح <a href="https://training.37.61.219.169.nip.io/odoo/orders/4220"><strong>UAT-SW-DELIVER</strong></a>.</p>
+<div class="shot"><img src="screenshots/04_customer_received.png" alt="المنتج اتسلم والفاتورة لسه مش موجودة"/></div>
+<p class="caption">Shipment Outcome = Delivered. عمود Delivered للمنتج = 1.00. عمود Invoiced لسه 0.00.</p>
+<div class="shot"><img src="screenshots/05_customer_delivered_tick.png" alt="مربع Customer Delivered متعلم"/></div>
+<p class="caption">في شاشة الشحنة، مربع Customer Delivered يتعلم فقط لما العميل يستلم.</p>
+<div class="callout warn">
+  <strong>قول للمالية أو للدعم:</strong> المنتج اتسلم، لكن أودو <strong>ما عملش الفاتورة لوحده</strong>.
+  زرار <strong>Create Invoice</strong> لسه ظاهر. متسجلش تحصيل إلا لو المالية طلبت كده.
+</div>
+
+<h2>6. العميل رفض</h2>
+<p>افتح <a href="https://training.37.61.219.169.nip.io/odoo/orders/4221"><strong>UAT-SW-REFUSE</strong></a>. Shipment Outcome مكتوب عليها <strong>Rejected</strong>. و Delivered فاضل <strong>0.00</strong>.</p>
+<p>بعدين افتح <a href="https://training.37.61.219.169.nip.io/odoo/action-969/719">الشحنة</a> واضغط تبويب <strong>Returns</strong>.</p>
+<div class="shot"><img src="screenshots/06_returned_to_warehouse.png" alt="الرجوع من شركة الشحن للمخزن"/></div>
+<p class="caption">Returned To Stock متعلم. Customer Delivered فاضي. الكرتونة رجعت إلى WH/Stock.</p>
+
+<h2>7. العميل مش بيرد، أو العنوان غلط</h2>
+<p>افتح شحنة <a href="https://training.37.61.219.169.nip.io/odoo/action-969/720">UAT-SW-UNREACH</a>.</p>
+<div class="shot"><img src="screenshots/07_unreachable.png" alt="Unreachable ولم يتم التسليم"/></div>
+<p class="caption">Unreachable يعني ما قدرناش نسلم. العميل ما استلمش. الكرتونة لسه مع شركة الشحن لحد ما تترجع.</p>
+<p>بعد ما تترجع، نفس الشاشة تبقى <strong>Returned to stock</strong> زي الرفض. أمر البيع <a href="https://training.37.61.219.169.nip.io/odoo/orders/4222">UAT-SW-UNREACH</a>: Delivered يفضل 0.00 و Shipment Outcome تبقى Returned.</p>
+
+<h2>8. مصاريف الشحن 70 جنيه</h2>
+<p>افتح <a href="https://training.37.61.219.169.nip.io/odoo/orders/4223"><strong>UAT-SW-SHOPUPD</strong></a>.</p>
+<div class="shot"><img src="screenshots/08_shipping_70_stays.png" alt="كمية المنتج صفر والشحن 70"/></div>
+<p class="caption">كمية المنتج بقت 0 لأنه رجع. الشحن لسه 70. الإجمالي تحت بقى 70.</p>
+<div class="callout">
+  السبعين جنيه ما ضاعتش. في الطلبات التجريبية دي مفيش فاتورة عميل، فالـ 70 لسه مكتوبة على أمر البيع. ما اتعملت لهاش إشعار دائن.
+</div>
+
+<h2>9. لو نفس الخبر وصل مرتين</h2>
+<p>لو نفس رسالة «اترفض» أو «اتسلم» أو «رجع» وصلت تاني، النظام ما يعملش رجوع تاني، ولا فاتورة تانية، ولا سطر شحن 70 تاني. هتفضل شايف 70 مرة واحدة.</p>
+
+<h2>10. الزرار اللي متضغطش عليه</h2>
+<div class="callout warn">
+  في شاشة حركة المخزن، متضغطش الزرار البنفسج <strong>Validate</strong> لمجرد إن الكرتونة خرجت من المخزن.
+  الزرار القديم ده يدي المنتج للعميل فورًا. الطريقة الجديدة تستنى لحد ما العميل يستلم فعلًا.
+</div>
+
+<h2>طلبات التدريب</h2>
+<table class="simple">
+  <tr><th>افتح ده</th><th>المفروض تشوف إيه</th></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4220">UAT-SW-DELIVER</a></td><td>العميل استلم. Delivered = 1.00. الفاتورة ما اتعملتيش.</td></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4221">UAT-SW-REFUSE</a></td><td>Rejected. Delivered = 0.00. الشحن 70. الكرتونة رجعت للمخزن.</td></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4222">UAT-SW-UNREACH</a></td><td>رجعت بعد ما العميل ما اتردش عليه. Delivered = 0.00.</td></tr>
+  <tr><td><a href="https://training.37.61.219.169.nip.io/odoo/orders/4223">UAT-SW-SHOPUPD</a></td><td>كمية المنتج 0. الشحن 70. الإجمالي 70.</td></tr>
+</table>
+
+<p class="footer-note">تدريب فقط. الطلبات دي تجريبية وليست لعملاء حقيقيين. الإنتاج ما اتغيرش.</p>
+</div>
+</body>
+</html>
