@@ -139,6 +139,23 @@ class ShopifyStockImportQueueLine(models.Model):
         product = self.product_id
         store = self.queue_id.store_id
 
+        if self.inventory_item_id:
+            shared_map = self.env["shopify.variant.map"].search(
+                [
+                    ("store_id", "=", store.id),
+                    ("shopify_inventory_item_id", "=", str(self.inventory_item_id)),
+                    ("stock_sync_enabled", "=", True),
+                ],
+                limit=1,
+            )
+            if shared_map:
+                self.state = "skipped"
+                self.message = _(
+                    "Skipped product %s because Shopify stock import is disabled "
+                    "for shared-stock mappings (Odoo is source of truth)."
+                ) % product.display_name
+                return
+
         # Services never get stock quants.
         if product.type == "service":
             self.state = "skipped"
@@ -184,7 +201,9 @@ class ShopifyStockImportQueueLine(models.Model):
             return
 
         try:
-            Quant = self.env["stock.quant"].sudo()
+            Quant = self.env["stock.quant"].sudo().with_context(
+                shopify_skip_stock_export=True
+            )
             # Prefer location mapped for this Shopify location / store warehouse.
             location = store.default_unshipped_order_warehouse_id.lot_stock_id or self.env.ref(
                 "stock.stock_location_stock"

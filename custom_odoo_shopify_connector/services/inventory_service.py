@@ -6,6 +6,14 @@ class InventoryService:
         self.env = env
 
     def update_inventory_to_shopify(self, store, product, quantity, inventory_item_id, location_id):
+        if (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("shopify.inventory.freeze", "False")
+            .lower()
+            in ("1", "true", "yes")
+        ):
+            return
         api_client = store._get_api_client()
         try:
             api_client.update_inventory_level(

@@ -1,7 +1,9 @@
 from odoo import fields
+from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
 
+@tagged("post_install", "-at_install", "shopify_phase8d_stock_skip")
 class TestPhase8DStockSkip(TransactionCase):
     def test_skip_when_last_movement_date_empty_and_qty_matches(self):
         Queue = self.env["shopify.stock.queue"]

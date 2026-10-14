@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_shopify_variant_map_list" model="ir.ui.view">
+        <field name="name">shopify.variant.map.list</field>
+        <field name="model">shopify.variant.map</field>
+        <field name="arch" type="xml">
+            <list string="Shopify Variant Maps">
+                <field name="store_id"/>
+                <field name="product_id"/>
+                <field name="shopify_product_id"/>
+                <field name="shopify_variant_id"/>
+                <field name="shopify_inventory_item_id"/>
+                <field name="stock_sync_enabled"/>
+                <field name="last_synced_qty"/>
+                <field name="last_synced_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_shopify_variant_map_form" model="ir.ui.view">
+        <field name="name">shopify.variant.map.form</field>
+        <field name="model">shopify.variant.map</field>
+        <field name="arch" type="xml">
+            <form string="Shopify Variant Map">
+                <sheet>
+                    <group>
+                        <group string="Mapping">
+                            <field name="store_id"/>
+                            <field name="product_id"/>
+                            <field name="shopify_product_id"/>
+                            <field name="shopify_variant_id"/>
+                            <field name="shopify_inventory_item_id"/>
+                        </group>
+                        <group string="Stock export (technical)">
+                            <field name="stock_sync_enabled"/>
+                            <field name="last_synced_qty"/>
+                            <field name="last_synced_at"/>
+                            <field name="last_synced_price"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shopify_variant_map" model="ir.actions.act_window">
+        <field name="name">Variant Maps</field>
+        <field name="res_model">shopify.variant.map</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No Shopify variant maps</p>
+            <p>Shared Stock Sync is a technical flag. Enable it only for confirmed shared physical inventory (never from SKU alone).</p>
+        </field>
+    </record>
+</odoo>

@@ -1,6 +1,5 @@
 from odoo import _, api, fields, models
 
-from ..services.inventory_service import InventoryService
 from ..services.retry_policy import classify_exception, next_retry_at
 
 
@@ -26,6 +25,7 @@ class ShopifyStockQueue(models.Model):
         [
             ("manual", "Manual"),
             ("scheduler", "Scheduler"),
+            ("live", "Live Quant"),
         ],
         string="Operation Type",
         required=True,
@@ -120,9 +120,6 @@ class ShopifyStockQueue(models.Model):
 
     def _process_queue(self, limit=100):
         """Process pending lines in batches."""
-        Inventory = InventoryService(self.env)
-        VariantMap = self.env["shopify.variant.map"]
-        ShopifyLocation = self.env["shopify.location"]
         for queue in self:
             if not queue._lock_for_processing():
                 continue
@@ -133,70 +130,74 @@ class ShopifyStockQueue(models.Model):
             for line in pending_lines:
                 product = line.product_id
                 store = queue.store_id
-
-                # Resolve Shopify location configuration for this store
-                # and compute stock based on mapped export warehouses.
-                location_rec = ShopifyLocation.search(
-                    [
-                        ("shopify_store_id", "=", store.id),
-                        ("shopify_location_id", "=", store.shopify_location_id),
-                    ],
-                    limit=1,
-                )
                 try:
                     line.state = "processing"
                     stock_service = self.env["shopify.stock.service"]
-
-                    # Aggregate quantity from all mapped export warehouses if configured.
-                    if location_rec and location_rec.export_stock_warehouse_ids:
-                        total_qty = 0.0
-                        for wh in location_rec.export_stock_warehouse_ids:
-                            loc = wh.lot_stock_id
-                            if not loc:
-                                continue
-                            total_qty += stock_service._compute_base_quantity(
-                                product, store, location=loc
-                            )
-                        base_qty = total_qty
-                    else:
-                        # Fallback to global quantity computation when no warehouse mapping is set.
-                        base_qty = stock_service._compute_base_quantity(product, store)
-
-                    final_qty = stock_service._apply_product_stock_rule(product, base_qty)
-                    final_qty_int = int(round(final_qty))
-
-                    # Duplicate protection: skip if qty unchanged since last sync
-                    mapping = VariantMap.search(
-                        [
-                            ("store_id", "=", store.id),
-                            ("product_id", "=", product.id),
-                        ],
-                        limit=1,
+                    push = stock_service.push_product_stock_to_shopify(
+                        store=store,
+                        product=product,
+                        last_movement_date=line.last_movement_date,
                     )
-                    if not mapping or not mapping.shopify_inventory_item_id:
+                    if push.get("skipped_unconfigured"):
+                        line.state = "failed"
+                        line.error_message = (
+                            "No export warehouse is configured. Inventory was not published to Shopify."
+                        )
+                        line.last_error = line.error_message
+                        line.next_retry_at = False
+                        continue
+                    final_qty_int = push["quantity"]
+
+                    if push["missing_targets"]:
                         line.state = "failed"
                         line.error_message = _(
                             "Missing Shopify variant mapping or inventory item id."
                         )
                         continue
 
-                    if self._should_skip_unchanged_export(
-                        mapping, final_qty_int, line.last_movement_date
-                    ):
-                        line.state = "done"
-                        line.exported_quantity = final_qty_int
+                    skipped_ineligible = push.get("skipped_ineligible")
+                    if push["errors"] or skipped_ineligible:
+                        if push["errors"]:
+                            first = push["errors"][0]
+                            error_message = first[3] if len(first) > 3 else str(first[1])
+                            transient = bool(first[2]) if len(first) > 2 else False
+                            any_transient = any(
+                                (err[2] if len(err) > 2 else False)
+                                for err in push["errors"]
+                            )
+                        else:
+                            error_message = (
+                                "Enabled Shopify map is not export-eligible. "
+                                "The SKU was not marked successful."
+                            )
+                            transient = False
+                            any_transient = False
+                        if push.get("updated") or skipped_ineligible:
+                            error_message = (
+                                "Partial Shopify SET. Updated map ids %s. Ineligible enabled map ids %s. %s"
+                                % (
+                                    push["updated"].ids,
+                                    skipped_ineligible.ids if skipped_ineligible else [],
+                                    error_message,
+                                )
+                            )
+                        next_attempt = line.retry_count + 1
+                        if (
+                            not skipped_ineligible
+                            and (transient or any_transient)
+                            and line.retry_count < 3
+                        ):
+                            line.state = "pending"
+                            line.retry_count = next_attempt
+                            line.next_retry_at = next_retry_at(next_attempt)
+                        else:
+                            line.state = "failed"
+                            line.next_retry_at = False
+                        line.error_message = error_message
+                        line.last_error = error_message
+                        if final_qty_int is not None:
+                            line.exported_quantity = final_qty_int
                         continue
-
-                    Inventory.update_inventory_to_shopify(
-                        store=store,
-                        product=product,
-                        quantity=final_qty_int,
-                        inventory_item_id=mapping.shopify_inventory_item_id,
-                        location_id=store.shopify_location_id,
-                    )
-
-                    mapping.last_synced_qty = final_qty_int
-                    mapping.last_synced_at = fields.Datetime.now()
 
                     line.state = "done"
                     line.exported_quantity = final_qty_int
@@ -204,7 +205,7 @@ class ShopifyStockQueue(models.Model):
                     line.last_error = False
                     line.next_retry_at = False
                 except Exception as e:
-                    transient, _, error_message = classify_exception(e)
+                    transient, _ignored, error_message = classify_exception(e)
                     next_attempt = line.retry_count + 1
                     if transient and line.retry_count < 3:
                         line.state = "pending"
@@ -267,7 +268,6 @@ class ShopifyStockQueueLine(models.Model):
     next_retry_at = fields.Datetime(index=True)
     last_error = fields.Text(string="Last Error")
     error_message = fields.Text(string="Error Message")
-
 
 
 class ShopifyStockQueueLineEligibility(models.Model):

@@ -1,49 +1,62 @@
-from odoo import models
+import logging
 
-from ..services.inventory_service import InventoryService
+from odoo import api, models
+
+_logger = logging.getLogger(__name__)
 
 
 class StockQuant(models.Model):
     _inherit = "stock.quant"
 
+    def _shopify_schedule_after_quantity_change(self):
+        """Record products for later Shopify export. Never calls the Shopify API.
+
+        Enabling maps or mutating quants must not SET inventory. A worker or an
+        explicit ``push_product_stock_to_shopify`` call performs SET later.
+        """
+        if self.env.context.get("shopify_skip_stock_export"):
+            return
+        products = self.mapped("product_id")
+        if not products:
+            return
+        freeze = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("shopify.inventory.freeze", "False")
+            .lower()
+            in ("1", "true", "yes")
+        )
+        if freeze:
+            return
+        try:
+            self.env["shopify.stock.service"].schedule_stock_export(products)
+        except Exception:
+            _logger.exception(
+                "Shopify stock-export enqueue failed after quant change products=%s",
+                products.ids,
+            )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records.filtered(lambda q: q.quantity)._shopify_schedule_after_quantity_change()
+        return records
+
     def write(self, vals):
-        """Propagate inventory changes to Shopify in real time."""
-        # Capture previous quantities
+        """After on-hand changes, enqueue products for deferred Shopify export.
+
+        Does not call Shopify. Failures enqueue-side are logged and never
+        roll back the Odoo quant write.
+        """
         if "quantity" not in vals and "inventory_quantity" not in vals:
             return super().write(vals)
 
         previous_quantities = {quant.id: quant.quantity for quant in self}
         res = super().write(vals)
 
-        inventory_service = InventoryService(self.env)
-        VariantMap = self.env["shopify.variant.map"]
-
+        changed = self.env["stock.quant"]
         for quant in self:
-            old_qty = previous_quantities.get(quant.id)
-            new_qty = quant.quantity
-            if old_qty == new_qty:
-                continue
-
-            mappings = VariantMap.search(
-                [("product_id", "=", quant.product_id.id)]
-            )
-            for mapping in mappings:
-                store = mapping.store_id
-                inventory_item_id = mapping.shopify_inventory_item_id
-                if not (store and inventory_item_id and quant.location_id):
-                    continue
-
-                location_id = store.shopify_location_id or False
-                if not location_id:
-                    continue
-
-                inventory_service.update_inventory_to_shopify(
-                    store=store,
-                    product=quant.product_id,
-                    quantity=new_qty,
-                    inventory_item_id=inventory_item_id,
-                    location_id=location_id,
-                )
-
+            if previous_quantities.get(quant.id) != quant.quantity:
+                changed |= quant
+        changed._shopify_schedule_after_quantity_change()
         return res
-
