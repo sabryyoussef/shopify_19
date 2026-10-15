@@ -47,3 +47,4 @@ from . import test_grok_business_rules
 from . import test_fix002_order_date
 from . import test_fsp_posta_webhook
 from . import test_fsp_paymob_autogen
+from . import test_remed_posta_security

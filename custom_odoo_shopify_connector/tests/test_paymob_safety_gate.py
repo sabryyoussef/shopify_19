@@ -450,6 +450,41 @@ class TestPaymobExternalPaymentMatch(TransactionCase):
 class TestPaymobCampaignClearing(TestPaymobExternalPaymentMatch):
     """Campaign reduces Paymob clearing. CAF and Shopify estimates stay separate."""
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._ensure_campaign_finance_config()
+
+    @classmethod
+    def _ensure_campaign_finance_config(cls):
+        """Settings-independent: provide the journal/accounts asserted below
+        when the database has no (complete) iZone finance config."""
+        company = cls.env.company
+        Config = cls.env["shopify.finance.config"].sudo()
+        config = Config._get_for_company(company)
+        Account = cls.env["account.account"].sudo()
+
+        def account(code, name, account_type):
+            return Account.create(
+                {"code": code, "name": name, "account_type": account_type, "company_ids": [(6, 0, [company.id])]}
+            )
+
+        vals = {}
+        if not config.adjustment_journal_id:
+            vals["adjustment_journal_id"] = cls.env["account.journal"].sudo().create(
+                {"name": "TEST Paymob Adjustments", "code": "TPMAJ", "type": "general", "company_id": company.id}
+            ).id
+        if not config.paymob_discount_account_id:
+            vals["paymob_discount_account_id"] = account("TPM9201", "TEST Paymob Discount", "expense").id
+        if not config.paymob_commission_account_id:
+            vals["paymob_commission_account_id"] = account("TPM9202", "TEST Paymob Commission", "expense").id
+        if not config.paymob_clearing_account_id:
+            vals["paymob_clearing_account_id"] = account("TPM9203", "TEST Paymob Clearing", "asset_current").id
+        if config and vals:
+            config.write(vals)
+        elif not config:
+            Config.create(dict(vals, company_id=company.id))
+
     def _sale_mirror(self, paymob_id, merchant, amount, fee, discount, original, caf=0.0):
         txn = self._mirror(paymob_id, merchant, amount=amount)
         txn.write({"fee_amount": fee, "net_amount": round(amount - fee, 2)})
