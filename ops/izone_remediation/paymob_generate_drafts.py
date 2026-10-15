@@ -68,7 +68,7 @@ if execute or simulate:
     for a in todo:
         r = by_id[a.id]
         moves = key_moves(a.idempotency_key)
-        r.update({"state_after": a.state, "move": a.move_id.name or "", "move_state": a.move_id.state or "",
+        r.update({"state_after": a.state, "move": a.move_id.id or "", "move_name": a.move_id.name or "", "move_state": a.move_id.state or "",
                   "move_date": a.move_id.date or "", "moves_for_key": len(moves),
                   "lines": " | ".join("%s Dr%.2f Cr%.2f" % (l.account_id.code, l.debit, l.credit)
                                       for l in a.move_id.line_ids)})
@@ -94,7 +94,7 @@ if execute or simulate:
     print("VERIFY_OK all draft, one move per key, amounts match")
 
 cols = ["adjustment_id", "key", "order", "category", "direction", "amount", "source_date", "state_before",
-        "existing_moves", "state_after", "move", "move_state", "move_date", "moves_for_key", "lines"]
+        "existing_moves", "state_after", "move", "move_name", "move_state", "move_date", "moves_for_key", "lines"]
 with open(ledger, "w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
     w.writeheader()
