@@ -45,3 +45,5 @@ from . import test_paymob_outbound_guard
 from . import test_grok_p1_fixes
 from . import test_grok_business_rules
 from . import test_fix002_order_date
+from . import test_fsp_posta_webhook
+from . import test_fsp_paymob_autogen
