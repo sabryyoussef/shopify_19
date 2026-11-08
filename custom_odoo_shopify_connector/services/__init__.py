@@ -15,3 +15,4 @@ from . import discount_flags
 from . import discount_normalizer
 from . import discount_metadata_service
 from . import discount_order_payload
+from . import shopify_write_allowlist  # noqa: F401 — importable safety helpers
