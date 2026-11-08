@@ -24,6 +24,8 @@ from ..services.webhook_registration_service import (
     ShopifyWebhookRegistrationService,
 )
 
+from .shopify_fulfillment_test_support import set_go_live_cutoff, stamp_fulfillment
+
 
 class _FakeRegClient:
     """Stub Shopify client for webhook registration/reconciliation tests."""
@@ -59,6 +61,7 @@ class TestP1Webhook(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
+        set_go_live_cutoff(cls.env)
 
         cls.income = cls.env["account.account"].search([("account_type", "=", "income")], limit=1)
         cls.bank_journal = cls.env["account.journal"].search(
