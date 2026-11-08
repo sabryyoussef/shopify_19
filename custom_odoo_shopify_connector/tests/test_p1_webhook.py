@@ -24,7 +24,12 @@ from ..services.webhook_registration_service import (
     ShopifyWebhookRegistrationService,
 )
 
-from .shopify_fulfillment_test_support import set_go_live_cutoff, stamp_fulfillment
+from .shopify_fulfillment_test_support import (
+    configure_fulfillment_test_env,
+    set_go_live_cutoff,
+    stamp_fulfillment,
+)
+from .shopify_payment_test_support import enrich_sale_transactions, sale_payment_transaction
 
 
 class _FakeRegClient:
@@ -61,13 +66,21 @@ class TestP1Webhook(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
-        set_go_live_cutoff(cls.env)
+        configure_fulfillment_test_env(cls.env, cls.company)
 
         cls.income = cls.env["account.account"].search([("account_type", "=", "income")], limit=1)
         cls.bank_journal = cls.env["account.journal"].search(
             [("type", "=", "bank"), ("company_id", "=", cls.company.id)], limit=1)
         cls.cash_journal = cls.env["account.journal"].search(
             [("type", "=", "cash"), ("company_id", "=", cls.company.id)], limit=1)
+        cls.shopify_sales_journal = cls.env["account.journal"].create(
+            {
+                "name": "P1 Shopify Sales",
+                "code": "P1S",
+                "type": "sale",
+                "company_id": cls.company.id,
+            }
+        )
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
         cls._variant_of = {}
 
@@ -81,6 +94,7 @@ class TestP1Webhook(TransactionCase):
             "auto_create_product_if_not_found": True,
             "import_order_status": "unshipped",
             "order_edit_sync_mode": "confirmed",
+            "shopify_fulfillment_means_customer_delivery": True,
         })
         cls.pA = cls._make_product("P1 Widget A", "P1-A", 1101)
 
@@ -88,11 +102,13 @@ class TestP1Webhook(TransactionCase):
         cls.wf_online = Wf.create({
             "name": "P1 Online", "confirm_quotation": True, "create_invoice": True,
             "validate_invoice": True, "register_payment": True,
-            "invoice_timing": "immediate", "require_payment_evidence": True})
+            "invoice_timing": "immediate", "require_payment_evidence": True,
+            "sales_journal_id": cls.shopify_sales_journal.id})
         cls.wf_cod = Wf.create({
             "name": "P1 COD", "confirm_quotation": True, "create_invoice": True,
             "validate_invoice": True, "register_payment": True,
-            "invoice_timing": "on_delivery", "require_payment_evidence": True})
+            "invoice_timing": "on_delivery", "require_payment_evidence": True,
+            "sales_journal_id": cls.shopify_sales_journal.id})
         cls.wf_safe = Wf.create({
             "name": "P1 Safe", "confirm_quotation": True, "create_invoice": False,
             "validate_invoice": False, "register_payment": False})
@@ -155,12 +171,21 @@ class TestP1Webhook(TransactionCase):
             "financial_status": financial_status, "payment_gateway_names": [gateway],
             "fulfillment_status": fulfillment_status, "taxes_included": False,
             "total_price": "%.2f" % total_price, "total_tax": "0.00", "total_discounts": "0.00",
-            "line_items": items, "shipping_lines": [], "transactions": transactions or []}
+            "line_items": items, "shipping_lines": [],
+            "transactions": enrich_sale_transactions(transactions)}
 
     def _ful_wh(self, fid, order_id, lines, status="success"):
-        return {"id": fid, "order_id": order_id, "status": status,
-                "line_items": [{"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
-                               for (p, q) in lines]}
+        return stamp_fulfillment(
+            {
+                "id": fid,
+                "order_id": order_id,
+                "status": status,
+                "line_items": [
+                    {"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
+                    for (p, q) in lines
+                ],
+            }
+        )
 
     def _import(self, oid, items, gateway="Paymob", financial_status="paid",
                 transactions=None, total_price=0.0, stock_each=100):

@@ -6,8 +6,19 @@ from ..services.fulfillment_service import ShopifyFulfillmentService
 from ..services.order_service import OrderService
 from ..services.shipping_service import ShopifyShippingService
 
+from .shopify_fulfillment_test_support import (
+    configure_fulfillment_test_env,
+    stamp_fulfillment,
+    stamp_fulfillments,
+)
+
 
 class TestShippingScenarios(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        configure_fulfillment_test_env(cls.env, cls.env.company)
+
     def setUp(self):
         super().setUp()
         self.delivery_product = self.env["product.product"].create(
@@ -25,6 +36,7 @@ class TestShippingScenarios(TransactionCase):
                 "active": True,
                 "auto_create_product_if_not_found": True,
                 "delivery_product_id": self.delivery_product.id,
+                "shopify_fulfillment_means_customer_delivery": True,
             }
         )
         self.service = OrderService(self.env)
@@ -102,19 +114,21 @@ class TestShippingScenarios(TransactionCase):
         order.action_confirm()
         payload1 = {
             "fulfillment_status": "partial",
-            "fulfillments": [
-                {
-                    "id": 111,
-                    "location_id": 1,
-                    "line_items": [
-                        {
-                            "variant_id": 7005,
-                            "sku": "SHIP-92005",
-                            "quantity": 1,
-                        }
-                    ],
-                }
-            ],
+            "fulfillments": stamp_fulfillments(
+                [
+                    {
+                        "id": 111,
+                        "location_id": 1,
+                        "line_items": [
+                            {
+                                "variant_id": 7005,
+                                "sku": "SHIP-92005",
+                                "quantity": 1,
+                            }
+                        ],
+                    }
+                ]
+            ),
         }
         self.fulfillment.handle_fulfillment(order, self.store, payload1)
         first_ids = order.shopify_fulfillment_ids
@@ -123,19 +137,21 @@ class TestShippingScenarios(TransactionCase):
 
         payload2 = {
             "fulfillment_status": "fulfilled",
-            "fulfillments": [
-                {
-                    "id": 112,
-                    "location_id": 1,
-                    "line_items": [
-                        {
-                            "variant_id": 7005,
-                            "sku": "SHIP-92005",
-                            "quantity": 1,
-                        }
-                    ],
-                }
-            ],
+            "fulfillments": stamp_fulfillments(
+                [
+                    {
+                        "id": 112,
+                        "location_id": 1,
+                        "line_items": [
+                            {
+                                "variant_id": 7005,
+                                "sku": "SHIP-92005",
+                                "quantity": 1,
+                            }
+                        ],
+                    }
+                ]
+            ),
         }
         self.fulfillment.handle_fulfillment(order, self.store, payload2)
         self.assertIn("112", order.shopify_fulfillment_ids or "")

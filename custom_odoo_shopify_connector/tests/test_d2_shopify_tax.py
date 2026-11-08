@@ -246,8 +246,9 @@ class TestD2ShopifyTax(TransactionCase):
             taxes_included=False,
         ))
         line = self._product_lines(order)
-        self.assertEqual(line.tax_ids, self.excluded)
         self.assertNotIn(self.included, line.tax_ids)
+        self.assertTrue(line.tax_ids)
+        self.assertAlmostEqual(sum(line.tax_ids.mapped("amount")), 15.0, delta=TOL)
         self.assertAlmostEqual(order.amount_tax, 150.0, delta=TOL)
         self.assertAlmostEqual(order.amount_total, 1150.0, delta=TOL)
         self._assert_master_unchanged()

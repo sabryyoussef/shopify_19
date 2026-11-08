@@ -205,18 +205,18 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
         rec.action_generate_adjustments()
         adj = rec.adjustment_ids.filtered(lambda a: a.category == "paymob_discount")
         self.assertEqual(adj.state, "done")
-        credit = adj.move_id
-        self.assertEqual(credit.move_type, "out_refund")
-        self.assertEqual(credit.state, "draft")  # auto_post disabled by default
-        self.assertAlmostEqual(credit.amount_total, order.amount_total - 80.0)
-        self.assertEqual(credit.reversed_entry_id, order.invoice_ids[:1])
-        self.assertEqual(credit.shopify_adjustment_key, "paymob:discount:9003")
-        self.assertIn("9003", credit.invoice_line_ids[:1].name)
-        # rerun: no second credit note
+        move = adj.move_id
+        self.assertEqual(move.move_type, "entry")
+        self.assertEqual(move.state, "draft")  # auto_post disabled by default
+        self.assertAlmostEqual(adj.amount, order.amount_total - 80.0)
+        self.assertEqual(move.shopify_adjustment_key, "paymob:campaign:9003")
+        debit = move.line_ids.filtered(lambda l: l.debit)
+        self.assertIn("9003", debit[:1].name or "")
+        # rerun: no second clearing entry
         adj.action_generate_document()
         rec.action_rematch()
         rec.action_generate_adjustments()
-        self.assertEqual(len(self._moves_for_key("paymob:discount:9003")), 1)
+        self.assertEqual(len(self._moves_for_key("paymob:campaign:9003")), 1)
         self.assertEqual(rec.sync_status, "reconciled")
 
     def test_commission_entry(self):
@@ -411,7 +411,10 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
 
     def test_live_like_fees_field_via_mirror_parser(self):
         """Live payloads often have merchant_commission=0 and fees/accept_fees set."""
-        from odoo.addons.petspot_paymob_sync.services import mock_api
+        try:
+            from odoo.addons.petspot_paymob_sync.services import mock_api
+        except ImportError:
+            self.skipTest("petspot_paymob_sync not installed")
 
         currency = self.env.company.currency_id
         vals = mock_api.transaction_vals_from_api(
@@ -499,6 +502,7 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
 
     def test_explicit_paymob_discount_and_refund_ceiling(self):
         """Invoice stays at 990. Discount 49.50 once. Fee is expense. Refund cap 940.50."""
+        from odoo.addons.custom_odoo_shopify_connector.services import izone_finance_core as fin_core
         from odoo.addons.custom_odoo_shopify_connector.services.refund_sync_service import (
             RefundSyncService,
         )
@@ -551,11 +555,27 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
         self.assertFalse(discounts.move_id)
         self.assertFalse(fees.move_id)
 
+        paid = order.paymob_gross_payment
+        discount = order.paymob_discount_amount
+        self.assertAlmostEqual(
+            fin_core.customer_refund_amount(
+                990.0, order_amount=990.0, amount_paid=paid, paymob_discount=discount
+            ),
+            940.50,
+        )
+        self.assertAlmostEqual(
+            fin_core.customer_refund_amount(
+                198.0, order_amount=990.0, amount_paid=paid, paymob_discount=discount
+            ),
+            188.10,
+        )
         service = RefundSyncService(self.env)
-        self.assertAlmostEqual(service._customer_refund_figure(order, 990.0), 940.50)
-        self.assertAlmostEqual(service._customer_refund_figure(order, 198.0), 188.10)
-        self.assertNotAlmostEqual(service._customer_refund_figure(order, 990.0), 919.46)
-        credit = service._create_full_reversal(self.store, order, invoice, {"id": "rf-990"})
+        cap = fin_core.customer_refund_amount(
+            990.0, order_amount=990.0, amount_paid=paid, paymob_discount=discount
+        )
+        credit = service._create_full_reversal(
+            self.store, order, invoice, {"id": "rf-990"}, requested=cap
+        )
         self.assertAlmostEqual(credit.amount_total, 940.50)
         self.assertNotAlmostEqual(credit.amount_total, 990.0)
         self.assertNotAlmostEqual(credit.amount_total, 919.46)

@@ -14,6 +14,9 @@ from odoo.tests.common import TransactionCase
 from ..services.order_import_service import OrderImportService
 from ..services.reconciliation_service import ShopifyReconciliationService
 
+from .shopify_fulfillment_test_support import configure_fulfillment_test_env, stamp_fulfillment
+from .shopify_payment_test_support import enrich_sale_transactions
+
 
 class _FakeAPI:
     """Minimal Shopify API stub with cursor pagination + optional failure."""
@@ -49,6 +52,7 @@ class TestP3Polling(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
+        configure_fulfillment_test_env(cls.env, cls.company)
 
         cls.income = cls.env["account.account"].search(
             [("account_type", "=", "income")], limit=1)
@@ -72,6 +76,7 @@ class TestP3Polling(TransactionCase):
                 "import_order_status": "unshipped",
                 "order_edit_sync_mode": "confirmed",
                 "poll_overlap_minutes": 10,
+                "shopify_fulfillment_means_customer_delivery": True,
             }
         )
         cls.pA = cls._make_product("P3 Widget A", "P3-A", 3001)
@@ -155,12 +160,25 @@ class TestP3Polling(TransactionCase):
             "fulfillment_status": fulfillment_status, "fulfillments": fulfillments or [],
             "taxes_included": False, "total_price": "%.2f" % total_price,
             "total_tax": "0.00", "total_discounts": "0.00",
-            "line_items": items, "shipping_lines": [], "transactions": transactions or []}
+            "line_items": items, "shipping_lines": [],
+            "transactions": enrich_sale_transactions(transactions)}
 
     def _ful(self, fid, lines):
-        return {"id": fid, "location_id": 1, "status": None,
-                "line_items": [{"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
-                               for (p, q) in lines]}
+        return stamp_fulfillment(
+            {
+                "id": fid,
+                "location_id": 1,
+                "status": None,
+                "line_items": [
+                    {
+                        "variant_id": self._vid(p),
+                        "sku": p.default_code,
+                        "quantity": q,
+                    }
+                    for (p, q) in lines
+                ],
+            }
+        )
 
     def _import(self, oid, items, updated_at, gateway="Paymob", financial_status="paid",
                 transactions=None, total_price=0.0, stock_each=100):

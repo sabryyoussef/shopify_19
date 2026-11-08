@@ -14,6 +14,8 @@ from odoo.tests.common import TransactionCase
 from ..services.order_import_service import OrderImportService
 from ..services.order_service import OrderService
 
+from .shopify_payment_test_support import enrich_sale_transactions
+
 TOL = 0.01
 
 
@@ -76,6 +78,15 @@ class TestP567Financial(TransactionCase):
         cls.product = cls._make_product("P567 Widget", "P567-SKU", 100.0, 9001)
         cls.product2 = cls._make_product("P567 Gadget", "P567-SKU2", 50.0, 9002)
 
+        cls.shopify_sales_journal = cls.env["account.journal"].create(
+            {
+                "name": "P567 Shopify Sales",
+                "code": "P57S",
+                "type": "sale",
+                "company_id": cls.company.id,
+            }
+        )
+
         # Workflows
         Wf = cls.env["shopify.sale.auto.workflow"]
         cls.wf_online = Wf.create(
@@ -87,6 +98,7 @@ class TestP567Financial(TransactionCase):
                 "register_payment": True,
                 "invoice_timing": "immediate",
                 "require_payment_evidence": True,
+                "sales_journal_id": cls.shopify_sales_journal.id,
             }
         )
         cls.wf_cod = Wf.create(
@@ -234,7 +246,7 @@ class TestP567Financial(TransactionCase):
             "total_discounts": "%.2f" % total_discounts,
             "line_items": line_items or [],
             "shipping_lines": shipping_lines or [],
-            "transactions": transactions or [],
+            "transactions": enrich_sale_transactions(transactions),
         }
 
     def _ship(self, price, tax_amount=0.0, is_removed=False, title="Standard"):
