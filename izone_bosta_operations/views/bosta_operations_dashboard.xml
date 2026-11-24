@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_bosta_operations_dashboard_form" model="ir.ui.view">
+        <field name="name">izone.bosta.operations.dashboard.form</field>
+        <field name="model">izone.bosta.operations.dashboard</field>
+        <field name="arch" type="xml">
+            <form string="Bosta Operations" create="false" edit="false" delete="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Bosta Operations</h1>
+                        <p class="text-muted">
+                            Shipment, COD, carrier fees, and reconciliation — metrics are live counts from Odoo.
+                        </p>
+                    </div>
+                    <group>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                    </group>
+                    <group string="Monitoring" col="4">
+                        <button name="action_open_shipments_in_progress" type="object" class="oe_stat_button" icon="fa-truck">
+                            <field name="count_shipments_in_progress" widget="statinfo" string="In progress"/>
+                        </button>
+                        <button name="action_open_cod_pending" type="object" class="oe_stat_button" icon="fa-money"
+                                groups="custom_odoo_shopify_connector.group_posta_integration">
+                            <field name="count_cod_pending" widget="statinfo" string="COD pending"/>
+                        </button>
+                        <button name="action_open_cod_mismatch" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"
+                                groups="custom_odoo_shopify_connector.group_posta_integration">
+                            <field name="count_cod_mismatch" widget="statinfo" string="COD mismatch"/>
+                        </button>
+                        <button name="action_open_posta_events_failed" type="object" class="oe_stat_button" icon="fa-times-circle"
+                                groups="custom_odoo_shopify_connector.group_posta_integration">
+                            <field name="count_posta_events_failed" widget="statinfo" string="Posta failed"/>
+                        </button>
+                        <button name="action_open_posta_events_open" type="object" class="oe_stat_button" icon="fa-inbox"
+                                groups="custom_odoo_shopify_connector.group_posta_integration">
+                            <field name="count_posta_events_open" widget="statinfo" string="Posta open"/>
+                        </button>
+                        <button name="action_open_carrier_costs" type="object" class="oe_stat_button" icon="fa-calculator">
+                            <field name="count_carrier_cost_pending" widget="statinfo" string="Carrier costs open"/>
+                        </button>
+                        <button name="action_open_shipping_adjustments" type="object" class="oe_stat_button" icon="fa-balance-scale">
+                            <field name="count_shipping_adj_open" widget="statinfo" string="Fee adjustments"/>
+                        </button>
+                        <button name="action_open_undelivered_review" type="object" class="oe_stat_button" icon="fa-flag">
+                            <field name="count_undelivered_review" widget="statinfo" string="Undelivered review"/>
+                        </button>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_bosta_operations_dashboard_new" model="ir.actions.server">
+        <field name="name">Bosta Operations Dashboard</field>
+        <field name="model_id" ref="model_izone_bosta_operations_dashboard"/>
+        <field name="state">code</field>
+        <field name="code">
+action = env['izone.bosta.operations.dashboard'].create({})
+action = {
+    'type': 'ir.actions.act_window',
+    'res_model': 'izone.bosta.operations.dashboard',
+    'view_mode': 'form',
+    'res_id': action.id,
+    'target': 'current',
+}
+        </field>
+    </record>
+</odoo>

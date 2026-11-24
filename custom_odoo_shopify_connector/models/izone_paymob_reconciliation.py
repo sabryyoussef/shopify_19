@@ -90,8 +90,8 @@ class ShopifyPaymobReconciliation(models.Model):
         currency_field="currency_id",
         string="Paymob Campaign Discount",
         help="Explicit Paymob campaign amount from discount_details "
-        "discount_amount_cents. Reduces Paymob clearing. Does not touch "
-        "Accounts Receivable and does not include CAF.",
+        "discount_amount_cents. Credits invoice receivables once when the "
+        "invoice does not already include the discount. Excludes CAF.",
     )
     paymob_caf_amount = fields.Monetary(
         currency_field="currency_id",
@@ -223,8 +223,15 @@ class ShopifyPaymobReconciliation(models.Model):
         if values.get("currency_id"):
             vals["currency_id"] = values["currency_id"]
         rec = self.sudo().search([("idempotency_key", "=", key)], limit=1)
+        live_ingest = source == "paymob_mirror"
+        ctx = {"izone_paymob_live_ingest": live_ingest} if live_ingest else {}
+        Adjustment = self.env["shopify.financial.adjustment"]
+        open_adjustments = Adjustment
         if rec:
-            if rec.sync_status == "reconciled":
+            open_adjustments = rec.adjustment_ids.filtered(
+                lambda a: a.state in ("draft", "pending_config", "error") and not a.move_id
+            )
+            if rec.sync_status == "reconciled" and not open_adjustments:
                 return rec
             rec.write(vals)
         else:
@@ -236,7 +243,12 @@ class ShopifyPaymobReconciliation(models.Model):
                 }
             )
             rec = self.sudo().create(vals)
-        rec._reconcile()
+        rec.with_context(**ctx)._reconcile()
+        if open_adjustments and rec.sync_status == "reconciled":
+            config = self.env["shopify.finance.config"]._get_for_company(rec.company_id)
+            if config and config.auto_generate_adjustments:
+                open_adjustments.with_context(**ctx).action_generate_document()
+            rec._update_reconciled_status()
         return rec
 
     # ------------------------------------------------------------------
@@ -342,34 +354,29 @@ class ShopifyPaymobReconciliation(models.Model):
         return order.shopify_order_total or order.amount_total
 
     def _fee_already_modeled(self, order):
-        """True only when this Paymob fee is already represented on the order.
+        # Estimates and customer fee lines are not company expense evidence.
+        lines = self._settled_payout_lines()
+        if lines and (len(lines) != 1 or abs(lines.fee_amount - self.commission_amount) > 0.01):
+            raise UserError(_("Posted payout fee differs from reconciliation; manual review required."))
+        return bool(lines)
 
-        Gateway configuration alone does not count. A line-item mode with no
-        fee product never put a fee on the order. A stored Shopify estimate
-        counts only when it is the same amount as this Paymob fee, so a
-        different 5% + fixed estimate does not suppress the Paymob total fee.
-        """
+    def _settled_payout_lines(self):
         self.ensure_one()
-        if order.shopify_fee_discount_pending:
-            return True
-        gateway = self.env["shopify.payment.gateway"].sudo().browse()
-        if order.shopify_instance_id and order.shopify_payment_gateway:
-            gateway = self.env["shopify.payment.gateway"].sudo().search(
-                [
-                    ("instance_id", "=", order.shopify_instance_id.id),
-                    ("payment_code", "ilike", order.shopify_payment_gateway.strip()),
-                ],
-                limit=1,
-            )
-        if gateway and gateway.fee_product_id:
-            fee_lines = order.order_line.filtered(
-                lambda line: line.product_id == gateway.fee_product_id and not line.display_type
-            )
-            if fee_lines:
-                return True
-        estimate = abs(order.shopify_gateway_fee or 0.0)
-        fee = abs(self.commission_amount or 0.0)
-        return bool(estimate and fee and abs(estimate - fee) <= 0.01)
+        return self.env["shopify.paymob.payout.line"].search([
+            ("paymob_transaction_id", "=", int(self.paymob_transaction_ref)),
+            ("payout_id.account_move_id.state", "=", "posted"),
+            ("payout_id.account_move_id.company_id", "=", self.company_id.id),
+        ])
+
+    def _merchant_collected(self):
+        self.ensure_one()
+        return core.round_money(self.gross_amount - self.paymob_caf_amount)
+
+    def _discount_invoice_total(self, order):
+        invoices = order.invoice_ids.filtered(
+            lambda m: m.move_type == "out_invoice" and m.state != "cancel"
+        )
+        return core.round_money(sum(invoices.mapped("amount_total"))) if invoices else order.amount_total
 
     def _reconcile(self):
         for rec in self:
@@ -394,7 +401,7 @@ class ShopifyPaymobReconciliation(models.Model):
                     }
                 )
                 continue
-            recon = core.amount_reconciliation(rec._original_amount(order), rec.gross_amount)
+            recon = core.amount_reconciliation(rec._original_amount(order), rec._merchant_collected())
             vals = {
                 "sale_order_id": order.id,
                 "match_reason": reason,
@@ -414,13 +421,13 @@ class ShopifyPaymobReconciliation(models.Model):
         self.ensure_one()
         Adjustment = self.env["shopify.financial.adjustment"]
         already = core.paymob_discount_already_on_order(
-            self.original_amount,
-            self.gross_amount,
+            self._discount_invoice_total(order),
+            self._merchant_collected(),
             self.paymob_discount_amount if self.paymob_discount_explicit else 0.0,
         )
         selected = core.select_adjustments(
             original=self.original_amount,
-            collected=self.gross_amount,
+            collected=self._merchant_collected(),
             commission=self.commission_amount,
             fee_already_modeled=self._fee_already_modeled(order),
             paymob_discount=self.paymob_discount_amount if self.paymob_discount_explicit else None,
@@ -452,7 +459,7 @@ class ShopifyPaymobReconciliation(models.Model):
                     "actual_amount": item["actual"],
                     "amount": item["amount"],
                     "source_date": date,
-                    "message": _("Commission already modeled on the order (gateway fee).")
+                    "message": _("Commission already recognized in a posted payout.")
                     if item["direction"] == "skip_already_modeled"
                     else False,
                 }
@@ -460,7 +467,14 @@ class ShopifyPaymobReconciliation(models.Model):
         self._supersede_customer_credit_campaign(order)
         config = self.env["shopify.finance.config"]._get_for_company(self.company_id)
         if config and config.auto_generate_adjustments:
-            self.adjustment_ids.filtered(lambda a: a.state == "draft").action_generate_document()
+            ingest_ctx = (
+                {"izone_paymob_live_ingest": True}
+                if self.env.context.get("izone_paymob_live_ingest")
+                else {}
+            )
+            self.adjustment_ids.filtered(lambda a: a.state == "draft").with_context(
+                **ingest_ctx
+            ).action_generate_document()
         self._update_reconciled_status()
 
     def _sync_amounts_to_sale_order(self, order):
@@ -518,20 +532,55 @@ class ShopifyPaymobReconciliation(models.Model):
             {
                 "state": "superseded",
                 "message": _(
-                    "Superseded by adjustment %s on %s. The Paymob campaign reduces "
-                    "Paymob clearing and does not touch Accounts Receivable."
+                    "Superseded by adjustment %s on %s. The replacement campaign "
+                    "corrects invoice receivables without a clearing deduction."
                 )
                 % (replacement.id if replacement else "-", order.name or "-"),
             }
         )
 
     def _update_reconciled_status(self):
+        """Refresh status only, requiring an explained gap and posted documents.
+
+        Never generate documents or change the approved order baseline.
+        An unrelated completed adjustment cannot resolve a genuine discrepancy.
+        """
         for rec in self:
-            if rec.sync_status not in ("matched", "mismatch"):
+            if rec.sync_status not in ("matched", "mismatch", "reconciled"):
                 continue
-            pending = rec.adjustment_ids.filtered(lambda a: a.state in ("draft", "pending_config", "error", "review"))
-            if not pending and (rec.sync_status == "matched" or rec.adjustment_ids):
-                rec.sync_status = "reconciled"
+            residual = core.paymob_reconciliation_residual(
+                rec.original_amount, rec.gross_amount, rec.paymob_caf_amount,
+                rec.paymob_discount_amount if rec.paymob_discount_explicit else 0.0,
+            )
+            pending = rec.adjustment_ids.filtered(
+                lambda a: a.state in ("draft", "pending_config", "error", "review")
+                or (a.state == "done" and (not a.move_id or a.move_id.state != "posted"))
+            )
+            campaign_due = rec.paymob_discount_explicit and rec.paymob_discount_amount and not core.paymob_discount_already_on_order(
+                rec.original_amount, rec.gross_amount - rec.paymob_caf_amount,
+                rec.paymob_discount_amount,
+            )
+            missing_adjustments = campaign_due and not rec.adjustment_ids
+            if not core.is_zero(residual) or missing_adjustments:
+                status = "mismatch"
+            elif pending:
+                payment_gap = core.paymob_reconciliation_residual(
+                    rec.original_amount, rec.gross_amount, rec.paymob_caf_amount,
+                )
+                status = "matched" if core.is_zero(payment_gap) else "mismatch"
+            else:
+                status = "reconciled"
+            if rec.sync_status != status:
+                rec.sync_status = status
+
+    @api.model
+    def refresh_reconciliation_statuses(self):
+        """Status-only refresh independent of the mirror watermark."""
+        records = self.sudo().search([
+            ("sync_status", "in", ("matched", "mismatch", "reconciled")),
+        ])
+        records._update_reconciled_status()
+        return len(records)
 
     # ------------------------------------------------------------------
     # Actions / jobs
@@ -660,4 +709,7 @@ class ShopifyPaymobReconciliation(models.Model):
 
     @api.model
     def cron_sync_from_paymob_mirror(self):
-        return self.sync_from_paymob_mirror()
+        summary = self.sync_from_paymob_mirror()
+        if not summary.get("blocked"):
+            summary["status_checked"] = self.refresh_reconciliation_statuses()
+        return summary

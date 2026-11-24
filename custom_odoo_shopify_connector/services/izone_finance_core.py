@@ -910,3 +910,14 @@ def parse_inventory_csv(text):
         row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items() if k}
         rows.append({"line": index, "sku": row.get("sku"), "qty": row.get("qty"), "raw": row})
     return {"rows": rows, "missing_columns": []}
+
+
+def paymob_reconciliation_residual(original, gross, caf=0.0, campaign=0.0):
+    """Unexplained payment gap: baseline + customer CAF - gross - campaign.
+
+    Merchant commission never explains a customer payment difference.
+    """
+    payment_for_order = round_money(to_float(gross) - to_float(caf))
+    if paymob_discount_already_on_order(original, payment_for_order, campaign):
+        campaign = 0.0
+    return round_money(to_float(original) - payment_for_order - to_float(campaign))

@@ -2,7 +2,7 @@
 """Traceable, idempotent financial adjustments (credit notes / entries).
 
 Categories:
-  A  paymob_discount       clearing entry (Dr campaign / Cr Paymob clearing)
+  A  paymob_discount       campaign credit (Dr campaign / Cr receivable)
   B  paymob_commission     commission expense entry (Dr expense / Cr clearing)
   C  shipping_diff         carrier (Bosta) shipping fee difference entry
   -  undelivered_shipping  invoiced shipping on cancelled / rejected / returned
@@ -182,7 +182,8 @@ class ShopifyFinancialAdjustment(models.Model):
             debit = credit = self.env["account.account"]
             if config and rec.category == core.CAT_PAYMOB_DISCOUNT and rec.direction == "clearing":
                 debit = config.paymob_discount_account_id
-                credit = config.paymob_clearing_account_id
+                invoice = rec._posted_customer_invoice()
+                credit = invoice.line_ids.filtered(lambda l: l.account_id.account_type == "asset_receivable").account_id[:1]
             elif config and rec.category == core.CAT_PAYMOB_COMMISSION and rec.direction == "expense":
                 debit = config.paymob_commission_account_id
                 credit = config.paymob_clearing_account_id
@@ -195,6 +196,42 @@ class ShopifyFinancialAdjustment(models.Model):
             self.env["account.move"]
             .sudo()
             .search([("shopify_adjustment_key", "=", self.idempotency_key)], limit=1)
+        )
+
+    def _paymob_autopost_transaction_eligible(self):
+        """Whether the linked Paymob reconciliation row allows autopost."""
+        self.ensure_one()
+        recon = self.paymob_reconciliation_id
+        if not recon:
+            return False
+        minimum = core.parse_minimum_paymob_id(
+            self.env["ir.config_parameter"].sudo().get_param(
+                "shopify.paymob_recon.min_paymob_id"
+            )
+        )
+        return core.paymob_autopost_transaction_eligible(
+            transaction_type=recon.transaction_type,
+            success=recon.transaction_success,
+            pending=recon.transaction_pending,
+            sync_status=recon.sync_status,
+            has_sale_order=bool(recon.sale_order_id),
+            paymob_transaction_ref=recon.paymob_transaction_ref,
+            minimum_paymob_id=minimum,
+        )
+
+    def _resolve_autopost(self, config):
+        """Post only Paymob commission/campaign docs during live mirror ingest."""
+        self.ensure_one()
+        if not config or not config.auto_post_adjustments:
+            return False
+        if not self.env.context.get("izone_paymob_live_ingest"):
+            return False
+        txn_ok = self._paymob_autopost_transaction_eligible()
+        return core.paymob_autopost_adjustment_eligible(
+            category=self.category,
+            direction=self.direction,
+            amount=self.amount,
+            transaction_eligible=txn_ok,
         )
 
     def _posted_customer_invoice(self):
@@ -226,6 +263,7 @@ class ShopifyFinancialAdjustment(models.Model):
                 continue
             if rec.state not in ("draft", "pending_config", "error"):
                 continue
+            rec._check_paymob_document()
             existing = rec._existing_move_for_key()
             if existing:
                 rec.write(
@@ -246,6 +284,27 @@ class ShopifyFinancialAdjustment(models.Model):
                 _logger.exception("iZone adjustment %s failed", rec.idempotency_key)
                 rec.write({"state": "error", "message": str(err)})
         return True
+
+    def _check_paymob_document(self):
+        """One active document per transaction/category, including legacy keys."""
+        self.ensure_one()
+        recon = self.paymob_reconciliation_id
+        if self.category not in (core.CAT_PAYMOB_DISCOUNT, core.CAT_PAYMOB_COMMISSION):
+            return
+        if not recon:
+            raise UserError(_("Paymob reconciliation evidence is required."))
+        self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [
+            "izone-paymob:%s:%s" % (self.company_id.id, recon.paymob_transaction_ref)
+        ])
+        others = self.search([
+            ("company_id", "=", self.company_id.id),
+            ("category", "=", self.category),
+            ("external_ref", "=", self.external_ref),
+            ("id", "!=", self.id),
+            ("move_id.state", "in", ["draft", "posted"]),
+        ])
+        if others:
+            raise UserError(_("Another Paymob document exists for this transaction; review it first."))
 
     def _missing(self, config, field_names):
         missing = [
@@ -276,21 +335,37 @@ class ShopifyFinancialAdjustment(models.Model):
                 ["adjustment_journal_id", "paymob_discount_account_id", "paymob_clearing_account_id"],
             ):
                 return
-            move = self._create_entry(
-                config.adjustment_journal_id,
-                config.paymob_discount_account_id,
-                config.paymob_clearing_account_id,
-                _("Paymob campaign discount (txn %s)") % (self.external_ref or ""),
-            )
-            self._finish(move, post=config.auto_post_adjustments)
+            invoice = self._posted_customer_invoice()
+            if not invoice:
+                raise UserError(_("Invoice required before creating the Paymob discount credit."))
+            if invoice.currency_id != self.currency_id:
+                raise UserError(_("Paymob discount currency differs from invoice currency."))
+            recon = self.paymob_reconciliation_id
+            if recon and abs(invoice.amount_total - recon._merchant_collected()) <= 0.01:
+                self.write({"state": "skipped", "message": _("Discount already included in invoice.")})
+                return
+            if self.amount > invoice.amount_total:
+                raise UserError(_("Paymob discount exceeds invoice total."))
+            move = self._create_customer_credit_note(invoice, [{
+                "name": _("Paymob campaign discount %s") % self.external_ref,
+                "quantity": 1.0,
+                "price_unit": self.amount,
+                "account_id": config.paymob_discount_account_id.id,
+                # Campaign expense is a merchant subsidy; original sales VAT is unchanged.
+                "tax_ids": [(6, 0, [])],
+            }])
+            self._finish(move, post=self._resolve_autopost(config))
         elif self.category == core.CAT_PAYMOB_COMMISSION:
             if self.direction != "expense":
-                self.write({"state": "skipped", "message": _("Commission already modeled on the order; skipped.")})
+                self.write({"state": "skipped", "message": _("Commission already recognized in a posted payout; skipped.")})
                 return
             if self._missing(
                 config,
                 ["adjustment_journal_id", "paymob_commission_account_id", "paymob_clearing_account_id"],
             ):
+                return
+            if self.paymob_reconciliation_id and self.paymob_reconciliation_id._settled_payout_lines():
+                self.write({"state": "skipped", "message": _("Commission already included in posted payout.")})
                 return
             move = self._create_entry(
                 config.adjustment_journal_id,
@@ -298,7 +373,7 @@ class ShopifyFinancialAdjustment(models.Model):
                 config.paymob_clearing_account_id,
                 _("Paymob total fees (txn %s)") % (self.external_ref or ""),
             )
-            self._finish(move, post=config.auto_post_adjustments)
+            self._finish(move, post=self._resolve_autopost(config))
         elif self.category == core.CAT_SHIPPING_DIFF:
             if self._missing(
                 config,
@@ -420,14 +495,30 @@ class ShopifyFinancialAdjustment(models.Model):
         )
 
     def _finish(self, move, post=False):
+        posted = False
         if post:
-            move.action_post()
+            try:
+                with self.env.cr.savepoint():
+                    move.action_post()
+                posted = True
+            except Exception as err:
+                _logger.exception(
+                    "iZone adjustment %s auto-post failed", self.idempotency_key
+                )
+                self.write(
+                    {
+                        "move_id": move.id,
+                        "state": "error",
+                        "message": _("Document created but posting failed: %s") % err,
+                    }
+                )
+                return
         self.write(
             {
                 "move_id": move.id,
                 "state": "done",
                 "message": _("Document %s generated (%s).")
-                % (move.display_name, _("posted") if post else _("draft")),
+                % (move.display_name, _("posted") if posted else _("draft")),
             }
         )
         if self.sale_order_id:

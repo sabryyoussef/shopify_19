@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_bosta_operations_root"
+              name="Bosta Operations"
+              sequence="28"
+              web_icon="izone_bosta_operations,static/description/icon.png"
+              groups="izone_bosta_operations.group_bosta_operations_user"
+              action="action_bosta_operations_dashboard_new"/>
+
+    <menuitem id="menu_bosta_monitoring"
+              name="Monitoring"
+              parent="menu_bosta_operations_root"
+              sequence="20"
+              groups="izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_shipments"
+              name="Shipments &amp; Deliveries"
+              parent="menu_bosta_monitoring"
+              action="custom_odoo_shopify_connector.action_shopify_deliveries"
+              sequence="10"
+              groups="izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_cod_events"
+              name="Posta COD Events"
+              parent="menu_bosta_monitoring"
+              action="custom_odoo_shopify_connector.action_posta_cod_event"
+              sequence="20"
+              groups="custom_odoo_shopify_connector.group_posta_integration,izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_orders_cod"
+              name="Shopify Orders (COD)"
+              parent="menu_bosta_monitoring"
+              action="custom_odoo_shopify_connector.action_shopify_sale_orders"
+              sequence="30"
+              groups="izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_finance"
+              name="Finance &amp; Reconciliation"
+              parent="menu_bosta_operations_root"
+              sequence="30"
+              groups="izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_carrier_costs"
+              name="Carrier Shipping Costs"
+              parent="menu_bosta_finance"
+              action="custom_odoo_shopify_connector.action_izone_ship_cost"
+              sequence="10"
+              groups="izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_adjustments"
+              name="Reconciliation Adjustments"
+              parent="menu_bosta_finance"
+              action="custom_odoo_shopify_connector.action_izone_adjustment"
+              sequence="20"
+              groups="izone_bosta_operations.group_bosta_operations_user"/>
+
+    <menuitem id="menu_bosta_configuration"
+              name="Configuration"
+              parent="menu_bosta_operations_root"
+              sequence="40"
+              groups="izone_bosta_operations.group_bosta_operations_manager"/>
+
+    <menuitem id="menu_bosta_finance_settings"
+              name="iZone Finance Settings"
+              parent="menu_bosta_configuration"
+              action="custom_odoo_shopify_connector.action_izone_finance_config"
+              sequence="10"
+              groups="izone_bosta_operations.group_bosta_operations_manager,account.group_account_manager"/>
+</odoo>

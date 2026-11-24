@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_bosta_dashboard_user,izone.bosta.operations.dashboard user,model_izone_bosta_operations_dashboard,group_bosta_operations_user,1,1,1,1
+access_bosta_dashboard_manager,izone.bosta.operations.dashboard manager,model_izone_bosta_operations_dashboard,group_bosta_operations_manager,1,1,1,1
