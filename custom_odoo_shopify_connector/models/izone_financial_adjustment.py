@@ -129,6 +129,7 @@ class ShopifyFinancialAdjustment(models.Model):
         "An adjustment with this reconciliation key already exists.",
     )
 
+
     # ------------------------------------------------------------------
     # Upsert (idempotent)
     # ------------------------------------------------------------------
@@ -272,6 +273,24 @@ class ShopifyFinancialAdjustment(models.Model):
         ).sorted("id")
         posted = invoices.filtered(lambda m: m.state == "posted")
         return (posted or invoices)[-1:]
+
+    @api.model
+    def find_economic_event_duplicates(self, company_id, shipment_ref, categories=None):
+        categories = categories or (core.CAT_POSTA_SHIPPING_FEE, core.CAT_SHIPPING_DIFF)
+        if not shipment_ref:
+            return self.browse()
+        return self.sudo().search(
+            [
+                ("company_id", "=", company_id),
+                ("category", "in", list(categories)),
+                ("external_ref", "=", shipment_ref),
+            ]
+        )
+
+    def action_repair_done_without_move(self):
+        repaired = self.filtered(lambda r: r.state == "done" and not r.move_id)
+        repaired.write({"state": "draft", "message": _("Recovered: document was missing.")})
+        return True
 
     def action_generate_document(self):
         """Generate the accounting document for open adjustments (idempotent)."""

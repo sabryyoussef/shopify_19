@@ -18,7 +18,7 @@ class ShopifyPostaShippingFeeBatch(models.Model):
     _order = "id desc"
 
     name = fields.Char(required=True)
-    idempotency_key = fields.Char(required=True, index=True, copy=False, readonly=True)
+    idempotency_key = fields.Char(index=True, copy=False, readonly=True)
     settlement_ref = fields.Char(required=True, index=True)
     carrier = fields.Char(default="bosta", index=True)
     company_id = fields.Many2one(
@@ -85,7 +85,12 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         self.ensure_one()
         for line in self.line_ids.filtered(lambda l: l.state == "recorded"):
             cost = line.shipping_cost_id
-            if not cost or not cost.posta_fee_adjustment_id:
+            adj = cost.posta_fee_adjustment_id if cost else False
+            if not adj:
+                return True
+            if adj.state == "skipped":
+                continue
+            if not adj.move_id:
                 return True
         return False
 
@@ -101,6 +106,20 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         else:
             self.write({"state": "done", "message": False})
 
+    @api.model
+    def default_get(self, fields_list):
+        res = super().default_get(fields_list)
+        ref = (res.get("settlement_ref") or res.get("name") or "").strip()
+        if "idempotency_key" in fields_list and ref:
+            res["idempotency_key"] = core.make_idempotency_key("posta", "settlement", ref)
+        return res
+
+    @api.onchange("settlement_ref", "name")
+    def _onchange_settlement_ref_idempotency(self):
+        ref = (self.settlement_ref or self.name or "").strip()
+        if ref:
+            self.idempotency_key = core.make_idempotency_key("posta", "settlement", ref)
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -108,6 +127,21 @@ class ShopifyPostaShippingFeeBatch(models.Model):
                 ref = (vals.get("settlement_ref") or vals.get("name") or "manual").strip()
                 vals["idempotency_key"] = core.make_idempotency_key("posta", "settlement", ref)
         return super().create(vals_list)
+
+    @api.constrains("idempotency_key")
+    def _check_idempotency_key(self):
+        for batch in self:
+            if not (batch.idempotency_key or "").strip():
+                raise UserError(_("Idempotency key is required (save after entering settlement reference)."))
+
+    def action_repair_inconsistent_state(self):
+        """Recover batches marked done/allocated without accounting evidence."""
+        for batch in self:
+            if batch._allocation_accounting_pending():
+                batch.write({"state": "allocated", "accounting_state": "pending"})
+            elif batch.state == "allocated" and not batch._allocation_accounting_pending():
+                batch.write({"state": "done", "accounting_state": "complete"})
+        return True
 
     def action_distribute_allocations(self):
         """Recompute per-line fees from ``total_fees`` and ``allocation_mode``."""

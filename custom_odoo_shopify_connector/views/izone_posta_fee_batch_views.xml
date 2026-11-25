@@ -12,6 +12,8 @@
                             invisible="state != 'error'"/>
                     <button name="action_distribute_allocations" type="object" string="Distribute fees"
                             invisible="state != 'draft' or allocation_mode == 'explicit'"/>
+                    <button name="action_repair_inconsistent_state" type="object" string="Repair lifecycle"
+                            invisible="state not in ('allocated','done','review')"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,processing,allocated,done"/>
                 </header>
                 <sheet>

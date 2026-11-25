@@ -331,8 +331,12 @@ class ShopifyShippingCostLine(models.Model):
                     rec.posta_recon_status = "review"
                 elif adj.state == "skipped":
                     rec.posta_recon_status = "skipped"
+                elif adj.state == "done" and not adj.move_id:
+                    rec.posta_recon_status = "review"
                 elif adj.move_id and adj.move_id.state == "posted":
                     rec.posta_recon_status = "posted"
+                elif adj.move_id:
+                    rec.posta_recon_status = "open"
                 else:
                     rec.posta_recon_status = "open"
             else:
@@ -359,10 +363,26 @@ class ShopifyShippingCostLine(models.Model):
         }
 
     def action_generate_posta_adjustment(self):
-        adj = self.mapped("posta_fee_adjustment_id").filtered(
-            lambda a: a and not a.move_id and a.state in ("draft", "pending_config", "error")
+        candidates = self.mapped("posta_fee_adjustment_id").filtered(
+            lambda a: a
+            and not a.move_id
+            and a.state in ("draft", "pending_config", "error")
+            and a.direction
+            not in (core.POSTA_DIR_SETTLED, "review")
         )
-        adj.action_generate_document()
+        if not candidates:
+            raise UserError(
+                _("No Posta fee adjustment is ready to generate (already generated, skipped, or missing).")
+            )
+        before = set(candidates.ids)
+        candidates.action_generate_document()
+        generated = candidates.filtered(lambda a: a.id in before and a.move_id)
+        if not generated:
+            states = ", ".join(sorted(set(candidates.mapped("state"))))
+            raise UserError(
+                _("Generate did not create a journal entry. Adjustment states: %s. Review configuration or use Retry.")
+                % states
+            )
         return True
 
     @api.model
@@ -615,6 +635,9 @@ class ShopifyShippingCostLine(models.Model):
                 state = "skipped"
             elif item["direction"] == "review":
                 state = "review"
+            msg = item.get("message") or pay_ctx.get("collection_reason")
+            if state == "skipped":
+                msg = False
             adjustment = Adjustment._upsert(
                 {
                     "name": _("Posta shipping fee %s") % rec.name,
@@ -634,7 +657,7 @@ class ShopifyShippingCostLine(models.Model):
                     "actual_amount": item.get("actual") or 0.0,
                     "amount": item["amount"],
                     "source_date": rec.statement_date or False,
-                    "message": item.get("message") or pay_ctx.get("collection_reason"),
+                    "message": msg,
                 }
             )
             rec.write(
