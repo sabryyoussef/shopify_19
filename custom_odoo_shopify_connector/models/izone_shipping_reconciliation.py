@@ -312,7 +312,13 @@ class ShopifyShippingCostLine(models.Model):
             rec.posta_payment_method = (
                 (rec.sale_order_id.shopify_payment_gateway or "") if rec.sale_order_id else ""
             )
-            inv = rec.sale_order_id.invoice_ids[:1] if rec.sale_order_id else False
+            inv = self.env["account.move"]
+            if rec.sale_order_id:
+                inv = rec.sale_order_id.invoice_ids.filtered(
+                    lambda m: m.state == "posted" and m.move_type == "out_invoice"
+                )[:1]
+                if not inv:
+                    inv = rec.sale_order_id.invoice_ids[:1]
             rec.invoice_id = inv.id if inv else False
             if not rec.is_posta_fee_line:
                 rec.posta_recon_status = "none"
@@ -533,6 +539,20 @@ class ShopifyShippingCostLine(models.Model):
         )
         return rec
 
+    @api.model
+    def _post_posta_invoice_id(self, order):
+        if not order:
+            return False
+        inv = order.invoice_ids.filtered(
+            lambda m: m.state == "posted" and m.move_type == "out_invoice"
+        )[:1]
+        return inv.id if inv else False
+
+    @api.model
+    def _posta_fee_line_for_shipment(self, carrier, shipment_ref):
+        key = core.make_idempotency_key("posta", "shipping_fee", carrier, shipment_ref)
+        return self.sudo().search([("idempotency_key", "=", key)], limit=1)
+
     def _reconcile_posta_fee(
         self,
         scenario_hint=None,
@@ -567,6 +587,7 @@ class ShopifyShippingCostLine(models.Model):
                         "company_id": rec.company_id.id,
                         "currency_id": rec.currency_id.id,
                         "sale_order_id": order.id,
+                        "invoice_id": self._post_posta_invoice_id(order),
                         "external_ref": rec.shipment_ref,
                         "shipping_cost_id": rec.id,
                         "amount": abs(rec.actual_shipping or 0.0),
@@ -606,6 +627,7 @@ class ShopifyShippingCostLine(models.Model):
                     "company_id": rec.company_id.id,
                     "currency_id": rec.currency_id.id,
                     "sale_order_id": order.id,
+                    "invoice_id": self._post_posta_invoice_id(order),
                     "external_ref": rec.shipment_ref,
                     "shipping_cost_id": rec.id,
                     "base_amount": item.get("base") or 0.0,
@@ -626,7 +648,22 @@ class ShopifyShippingCostLine(models.Model):
     def _reconcile(self):
         Adjustment = self.env["shopify.financial.adjustment"]
         for rec in self:
+            if rec.is_posta_fee_line:
+                rec._reconcile_posta_fee()
+                continue
             if rec.state == "adjusted":
+                continue
+            posta_line = rec._posta_fee_line_for_shipment(rec.carrier, rec.shipment_ref)
+            if posta_line and posta_line.posta_fee_adjustment_id:
+                rec.write(
+                    {
+                        "message": _(
+                            "Posta carrier fee already recorded for this shipment; "
+                            "shipping variance reconciliation was not applied."
+                        ),
+                        "state": "no_diff",
+                    }
+                )
                 continue
             order = rec.sale_order_id or rec._find_order(rec.shipment_ref, rec.order_ref)
             if not order:
@@ -670,7 +707,12 @@ class ShopifyShippingCostLine(models.Model):
             )
 
     def action_reconcile(self):
-        self._reconcile()
+        posta = self.filtered(lambda r: r.is_posta_fee_line)
+        if posta:
+            posta._reconcile_posta_fee()
+        legacy = self - posta
+        if legacy:
+            legacy._reconcile()
         return True
 
     def action_generate_adjustment(self):

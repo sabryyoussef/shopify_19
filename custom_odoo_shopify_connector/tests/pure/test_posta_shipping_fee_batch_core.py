@@ -46,6 +46,29 @@ class TestPostaBatchCore(unittest.TestCase):
         )
         self.assertEqual(res["status"], batch.STATUS_REVIEW)
 
+    def test_equal_split(self):
+        res = batch.allocate_settlement_fees(
+            total_fees=100,
+            allocation_mode=batch.ALLOC_EQUAL,
+            shipments=[{"shipment_ref": "A"}, {"shipment_ref": "B"}],
+        )
+        self.assertEqual(res["status"], batch.STATUS_OK)
+        self.assertEqual([r["allocated_fee"] for r in res["rows"]], [50.0, 50.0])
+
+    def test_weighted_split(self):
+        res = batch.allocate_settlement_fees(
+            total_fees=90,
+            allocation_mode=batch.ALLOC_WEIGHTED,
+            shipments=[
+                {"shipment_ref": "A", "invoice_total": 100},
+                {"shipment_ref": "B", "invoice_total": 200},
+            ],
+        )
+        self.assertEqual(res["status"], batch.STATUS_OK)
+        fees = {r["shipment_ref"]: r["allocated_fee"] for r in res["rows"]}
+        self.assertAlmostEqual(fees["A"], 30.0)
+        self.assertAlmostEqual(fees["B"], 60.0)
+
 
 if __name__ == "__main__":
     unittest.main()

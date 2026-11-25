@@ -1,1 +1,2 @@
 from . import test_bosta_operations_dashboard
+from . import test_wp1060_dashboard_domains

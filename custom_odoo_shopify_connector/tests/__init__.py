@@ -49,3 +49,4 @@ from . import test_fsp_posta_webhook
 from . import test_fsp_paymob_autogen
 from . import test_remed_posta_security
 from . import test_wp1060_posta_shipping_fee
+from . import test_wp1060_phase2d

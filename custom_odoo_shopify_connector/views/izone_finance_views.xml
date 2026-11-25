@@ -283,8 +283,9 @@
                 <field name="idempotency_key" column_invisible="1"/>
                 <field name="name" column_invisible="1"/>
                 <field name="currency_id" column_invisible="1"/>
+                <field name="is_posta_fee_line" column_invisible="1"/>
                 <button name="action_reconcile" type="object" string="Reconcile" icon="fa-refresh"
-                        invisible="state == 'adjusted'"/>
+                        invisible="state == 'adjusted' or is_posta_fee_line"/>
                 <button name="action_generate_adjustment" type="object" string="Generate" icon="fa-file-text-o"
                         invisible="state != 'diff'" groups="account.group_account_invoice"/>
             </list>

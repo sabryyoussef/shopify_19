@@ -10,12 +10,19 @@
                             invisible="state not in ('draft','review','error')"/>
                     <button name="action_retry_failed_lines" type="object" string="Retry failed"
                             invisible="state != 'error'"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,processing,done"/>
+                    <button name="action_distribute_allocations" type="object" string="Distribute fees"
+                            invisible="state != 'draft' or allocation_mode == 'explicit'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,processing,allocated,done"/>
                 </header>
                 <sheet>
+                    <div class="alert alert-info" role="alert" invisible="id">
+                        Save this batch before adding allocation lines.
+                    </div>
                     <group>
                         <field name="name"/>
                         <field name="settlement_ref"/>
+                        <field name="idempotency_key" readonly="1"/>
+                        <field name="accounting_state" readonly="1"/>
                         <field name="carrier"/>
                         <field name="allocation_mode"/>
                         <field name="total_fees"/>
@@ -24,7 +31,7 @@
                         <field name="mock_adapter_label" readonly="1"/>
                         <field name="message" readonly="1"/>
                     </group>
-                    <field name="line_ids">
+                    <field name="line_ids" invisible="not id">
                         <list>
                             <field name="shipment_ref"/>
                             <field name="order_ref"/>

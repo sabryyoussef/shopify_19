@@ -59,7 +59,7 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
                 rec.count_posta_events_failed = 0
                 rec.count_posta_events_open = 0
             rec.count_carrier_cost_pending = ShipCost.search_count(
-                [("company_id", "=", company.id), ("state", "in", ("draft", "diff"))]
+                self._domain_carrier_costs_pending(company.id)
             )
             rec.count_shipping_adj_open = Adjustment.search_count(
                 [
@@ -103,6 +103,22 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
                 )
             else:
                 rec.count_posta_batches_review = 0
+
+    @api.model
+    def _domain_carrier_costs_pending(self, company_id):
+        return [
+            ("company_id", "=", company_id),
+            ("is_posta_fee_line", "=", False),
+            ("state", "in", ("draft", "diff")),
+        ]
+
+    @api.model
+    def _domain_posta_fees_open(self, company_id):
+        return [
+            ("company_id", "=", company_id),
+            ("is_posta_fee_line", "=", True),
+            ("posta_recon_status", "=", "open"),
+        ]
 
     def _action_open(self, name, model, domain, view_mode="list,form"):
         return {
@@ -174,7 +190,7 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
         return self._action_open(
             _("Carrier shipping costs"),
             "shopify.shipping.cost.line",
-            [("company_id", "=", self.company_id.id)],
+            self._domain_carrier_costs_pending(self.company_id.id),
         )
 
     def action_open_shipping_adjustments(self):
@@ -213,9 +229,11 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
 
     def action_open_posta_shipping_fees(self):
         self.ensure_one()
-        return self.env.ref(
+        action = self.env.ref(
             "custom_odoo_shopify_connector.action_posta_shipping_fee_lines"
         ).read()[0]
+        action["domain"] = self._domain_posta_fees_open(self.company_id.id)
+        return action
 
     def action_open_posta_fee_adjustments(self):
         self.ensure_one()
@@ -225,6 +243,7 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
         action["domain"] = [
             ("company_id", "=", self.company_id.id),
             ("category", "=", "posta_shipping_fee"),
+            ("state", "in", ("review", "pending_config")),
         ]
         return action
 
@@ -243,5 +262,8 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
         action = self.env.ref(
             "custom_odoo_shopify_connector.action_posta_fee_batches"
         ).read()[0]
-        action["domain"] = [("company_id", "=", self.company_id.id)]
+        action["domain"] = [
+            ("company_id", "=", self.company_id.id),
+            ("state", "=", "review"),
+        ]
         return action

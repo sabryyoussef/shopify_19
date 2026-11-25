@@ -43,12 +43,22 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             ("draft", "Draft"),
             ("review", "Needs Review"),
             ("processing", "Processing"),
+            ("allocated", "Allocated"),
             ("done", "Done"),
             ("error", "Error"),
         ],
         default="draft",
         required=True,
         index=True,
+    )
+    accounting_state = fields.Selection(
+        [
+            ("n/a", "N/A"),
+            ("pending", "Accounting Pending"),
+            ("complete", "Accounting Complete"),
+        ],
+        compute="_compute_accounting_state",
+        store=True,
     )
     message = fields.Text()
     mock_adapter_label = fields.Char(readonly=True)
@@ -61,6 +71,82 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         "unique(idempotency_key)",
         "This settlement batch was already ingested.",
     )
+
+    @api.depends("line_ids.state", "line_ids.shipping_cost_id", "line_ids.shipping_cost_id.posta_fee_adjustment_id")
+    def _compute_accounting_state(self):
+        for batch in self:
+            if batch.state in ("draft", "error", "processing"):
+                batch.accounting_state = "n/a"
+                continue
+            pending = batch._allocation_accounting_pending()
+            batch.accounting_state = "pending" if pending else "complete"
+
+    def _allocation_accounting_pending(self):
+        self.ensure_one()
+        for line in self.line_ids.filtered(lambda l: l.state == "recorded"):
+            cost = line.shipping_cost_id
+            if not cost or not cost.posta_fee_adjustment_id:
+                return True
+        return False
+
+    def _finalize_after_processing(self, errors):
+        self.ensure_one()
+        if errors:
+            self.write({"state": "error", "message": "; ".join(errors[:5])})
+            return
+        if self.line_ids.filtered(lambda l: l.state in ("review", "unmatched")):
+            self.state = "review"
+        elif self._allocation_accounting_pending():
+            self.write({"state": "allocated", "message": False})
+        else:
+            self.write({"state": "done", "message": False})
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if not vals.get("idempotency_key"):
+                ref = (vals.get("settlement_ref") or vals.get("name") or "manual").strip()
+                vals["idempotency_key"] = core.make_idempotency_key("posta", "settlement", ref)
+        return super().create(vals_list)
+
+    def action_distribute_allocations(self):
+        """Recompute per-line fees from ``total_fees`` and ``allocation_mode``."""
+        for batch in self:
+            if batch.allocation_mode == batch_core.ALLOC_EXPLICIT:
+                raise UserError(_("Switch allocation mode to equal split or weighted before distributing."))
+            if not batch.line_ids:
+                raise UserError(_("Add allocation lines with shipment references first."))
+            shipments = []
+            for line in batch.line_ids:
+                weight = line.gross_collected or (
+                    line.order_ref
+                    and batch.env["sale.order"]
+                    .sudo()
+                    .search([("name", "=", line.order_ref)], limit=1)
+                    .amount_total
+                )
+                shipments.append(
+                    {
+                        "shipment_ref": line.shipment_ref,
+                        "order_ref": line.order_ref,
+                        "invoice_total": weight,
+                        "gross_collected": line.gross_collected,
+                        "net_collected": line.net_collected,
+                    }
+                )
+            alloc = batch_core.allocate_settlement_fees(
+                total_fees=batch.total_fees,
+                shipments=shipments,
+                allocation_mode=batch.allocation_mode,
+            )
+            if alloc["status"] != batch_core.STATUS_OK:
+                batch.write({"state": "review", "message": alloc.get("message")})
+                return True
+            batch.rounding_delta = alloc.get("rounding_delta") or 0.0
+            for line, row in zip(batch.line_ids, alloc["rows"]):
+                line.write({"allocated_fee": row["allocated_fee"], "state": "pending", "message": False})
+            batch.write({"state": "draft", "message": False})
+        return True
 
     @api.model
     def ingest_mock_batch(self, settlement_key):
@@ -137,12 +223,7 @@ class ShopifyPostaShippingFeeBatch(models.Model):
                     _logger.exception("Batch line %s failed", line.shipment_ref)
                     line.write({"state": "error", "message": str(err)})
                     errors.append(str(err))
-            if errors:
-                batch.write({"state": "error", "message": "; ".join(errors[:5])})
-            elif batch.line_ids.filtered(lambda l: l.state in ("review", "unmatched")):
-                batch.state = "review"
-            else:
-                batch.state = "done"
+            batch._finalize_after_processing(errors)
         return True
 
     def action_retry_failed_lines(self):
@@ -213,5 +294,7 @@ class ShopifyPostaShippingFeeBatchLine(models.Model):
             self.state = "review"
         elif adj and adj.state == "skipped":
             self.state = "skipped"
+            self.message = False
         else:
             self.state = "recorded"
+            self.message = False
