@@ -146,7 +146,16 @@ class ShopifyFinancialAdjustment(models.Model):
         existing = self.sudo().search([("idempotency_key", "=", key)], limit=1)
         if not existing:
             return self.sudo().create(vals)
+        if vals.get("invoice_id") and not existing.invoice_id:
+            existing.write({"invoice_id": vals["invoice_id"]})
         if existing.move_id or existing.state not in OPEN_STATES:
+            if (
+                existing.move_id
+                and existing.move_id.state == "draft"
+                and vals.get("amount") is not None
+                and not core.is_zero(vals["amount"] - (existing.amount or 0))
+            ):
+                existing._sync_draft_entry_amount(vals["amount"])
             return existing
         updatable = {
             k: v
@@ -286,6 +295,41 @@ class ShopifyFinancialAdjustment(models.Model):
                 ("external_ref", "=", shipment_ref),
             ]
         )
+
+    def _sync_draft_entry_amount(self, amount):
+        """Update a draft journal entry to reflect a revised allocation (never touches posted moves)."""
+        self.ensure_one()
+        amount = core.round_money(abs(amount))
+        move = self.move_id
+        if not move or move.state != "draft":
+            raise UserError(_("Only draft journal entries can be updated from allocation changes."))
+        self.write({"amount": amount, "actual_amount": amount})
+        line_cmds = []
+        for line in move.line_ids.filtered(lambda l: l.display_type not in ("line_section", "line_note")):
+            if line.debit:
+                line_cmds.append((1, line.id, {"debit": amount, "credit": 0.0}))
+            elif line.credit:
+                line_cmds.append((1, line.id, {"debit": 0.0, "credit": amount}))
+        if line_cmds:
+            move.with_context(check_move_validity=False).write({"line_ids": line_cmds})
+        return True
+
+    @api.model
+    def action_backfill_posta_source_invoices(self):
+        Ship = self.env["shopify.shipping.cost.line"].sudo()
+        updated = 0
+        for adj in self.sudo().search(
+            [("category", "=", core.CAT_POSTA_SHIPPING_FEE), ("invoice_id", "=", False)]
+        ):
+            cost = Ship.search([("posta_fee_adjustment_id", "=", adj.id)], limit=1)
+            order = adj.sale_order_id or (cost.sale_order_id if cost else False)
+            if not order:
+                continue
+            inv_id = Ship._post_posta_invoice_id(order)
+            if inv_id:
+                adj.write({"invoice_id": inv_id})
+                updated += 1
+        return updated
 
     def action_repair_done_without_move(self):
         repaired = self.filtered(lambda r: r.state == "done" and not r.move_id)

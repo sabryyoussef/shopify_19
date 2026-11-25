@@ -536,8 +536,6 @@ class ShopifyShippingCostLine(models.Model):
             "raw_payload": json.dumps(values.get("raw") or {}, default=str)[:8000],
         }
         if rec:
-            if rec.posta_fee_adjustment_id and rec.posta_fee_adjustment_id.move_id:
-                return rec
             rec.write(vals)
         else:
             vals.update(
@@ -558,6 +556,40 @@ class ShopifyShippingCostLine(models.Model):
             gross_collected=values.get("gross_collected"),
         )
         return rec
+
+    def _align_posta_fee_to_allocation(self, allocated_fee):
+        """Match cost line, adjustment and draft JE to batch allocation."""
+        self.ensure_one()
+        target = core.round_money(allocated_fee)
+        if core.is_zero(target):
+            return "ok"
+        self.write({"actual_shipping": target})
+        adj = self.posta_fee_adjustment_id
+        if not adj:
+            return "ok"
+        if not adj.invoice_id and self.sale_order_id:
+            inv_id = self._post_posta_invoice_id(self.sale_order_id)
+            if inv_id:
+                adj.write({"invoice_id": inv_id})
+        if adj.state == "skipped":
+            return "ok"
+        if not adj.move_id:
+            if adj.state in ("draft", "error", "pending_config", "done"):
+                adj.write(
+                    {
+                        "amount": target,
+                        "actual_amount": target,
+                        "invoice_id": adj.invoice_id or self._post_posta_invoice_id(self.sale_order_id),
+                    }
+                )
+            return "ok"
+        if adj.move_id.state == "posted":
+            if core.is_zero(adj.amount - target) and core.is_zero((self.actual_shipping or 0) - target):
+                return "ok"
+            return "posted_mismatch"
+        if not core.is_zero(adj.amount - target):
+            adj._sync_draft_entry_amount(target)
+        return "ok"
 
     @api.model
     def _post_posta_invoice_id(self, order):

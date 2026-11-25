@@ -51,3 +51,4 @@ from . import test_remed_posta_security
 from . import test_wp1060_posta_shipping_fee
 from . import test_wp1060_phase2d
 from . import test_wp1060_bosta_live_adapter
+from . import test_wp1060_phase3b_integrity

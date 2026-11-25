@@ -31,6 +31,8 @@
                         <field name="total_cash_collected"/>
                         <field name="rounding_delta" readonly="1"/>
                         <field name="mock_adapter_label" readonly="1"/>
+                        <field name="membership_verified" readonly="1"/>
+                        <field name="provider_total_fees" readonly="1"/>
                         <field name="message" readonly="1"/>
                     </group>
                     <field name="line_ids" invisible="not id">

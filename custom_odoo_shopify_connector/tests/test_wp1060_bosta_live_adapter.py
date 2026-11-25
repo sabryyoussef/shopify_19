@@ -28,7 +28,9 @@ class TestWp1060BostaLiveAdapter(TestWp1060PostaShippingFee):
     def test_build_payload_weighted_allocation(self):
         with open(_FIXTURE, encoding="utf-8") as handle:
             fx = json.load(handle)
-        payload = build_settlement_batch_payload(fx["cashCycles"][0], fx["deliveries"])
+        payload = build_settlement_batch_payload(
+            fx["cashCycles"][0], fx["deliveries"], membership_verified=True
+        )
         self.assertEqual(payload["adapter"], LIVE_ADAPTER_LABEL)
         self.assertEqual(len(payload["shipments"]), 2)
         batch = self.env["shopify.posta.shipping.fee.batch"]._ingest_settlement_payload(
@@ -54,7 +56,8 @@ class TestWp1060BostaLiveAdapter(TestWp1060PostaShippingFee):
             "Sep 20 - Oct 01", dry_run=True
         )
         self.assertTrue(preview.get("dry_run"))
-        self.assertEqual(preview.get("shipment_count"), 2)
+        self.assertEqual(preview.get("shipment_count"), 0)
+        self.assertFalse(preview.get("membership_verified"))
         count_after = self.env["shopify.posta.shipping.fee.batch"].search_count(
             [("settlement_ref", "=", settlement_ref_from_cycle_label("Sep 20 - Oct 01"))]
         )

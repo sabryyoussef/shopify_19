@@ -68,6 +68,15 @@ class ShopifyPostaShippingFeeBatch(models.Model):
     )
     message = fields.Text()
     mock_adapter_label = fields.Char(readonly=True)
+    membership_verified = fields.Boolean(
+        default=False,
+        help="True when shipment lines are explicitly tied to this settlement (mock fixture or imported report).",
+    )
+    provider_total_fees = fields.Monetary(
+        string="Provider fees (Bosta)",
+        currency_field="currency_id",
+        help="Fees reported by the carrier settlement (cash-cycle total).",
+    )
     line_ids = fields.One2many(
         "shopify.posta.shipping.fee.batch.line", "batch_id", string="Allocations"
     )
@@ -78,7 +87,17 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         "This settlement batch was already ingested.",
     )
 
-    @api.depends("line_ids.state", "line_ids.shipping_cost_id", "line_ids.shipping_cost_id.posta_fee_adjustment_id")
+    @api.depends(
+        "line_ids.state",
+        "line_ids.allocated_fee",
+        "line_ids.shipping_cost_id",
+        "line_ids.shipping_cost_id.posta_fee_adjustment_id",
+        "line_ids.shipping_cost_id.posta_fee_adjustment_id.move_id",
+        "line_ids.shipping_cost_id.posta_fee_adjustment_id.amount",
+        "total_fees",
+        "membership_verified",
+        "state",
+    )
     def _compute_accounting_state(self):
         for batch in self:
             if batch.state in ("draft", "error", "processing"):
@@ -87,30 +106,127 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             pending = batch._allocation_accounting_pending()
             batch.accounting_state = "pending" if pending else "complete"
 
-    def _allocation_accounting_pending(self):
+    def _accounting_integrity_messages(self):
         self.ensure_one()
+        msgs = []
+        if not self.line_ids:
+            msgs.append(_("This settlement has no shipment lines."))
+        if self.line_ids.filtered(lambda l: l.state == "unmatched"):
+            msgs.append(_("One or more shipments could not be matched to a sale order."))
+        if self.line_ids.filtered(lambda l: l.state in ("error", "review")):
+            msgs.append(_("Shipment lines need review before accounting can complete."))
+        if (
+            self.mock_adapter_label
+            and "LIVE" in (self.mock_adapter_label or "")
+            and not self.membership_verified
+        ):
+            msgs.append(
+                _(
+                    "Bosta has not confirmed which shipments belong to this cash cycle. "
+                    "Import a verified settlement report or match shipments manually."
+                )
+            )
+        alloc_sum = core.round_money(sum(self.line_ids.mapped("allocated_fee")))
+        if self.line_ids and not core.is_zero(alloc_sum - core.round_money(self.total_fees or 0)):
+            msgs.append(
+                _("Allocated fees (%(alloc)s) do not equal settlement total (%(total)s).")
+                % {"alloc": alloc_sum, "total": self.total_fees}
+            )
         for line in self.line_ids.filtered(lambda l: l.state == "recorded"):
             cost = line.shipping_cost_id
-            adj = cost.posta_fee_adjustment_id if cost else False
+            if not cost:
+                msgs.append(
+                    _("Shipment %(ref)s has no shipping cost record.") % {"ref": line.shipment_ref}
+                )
+                continue
+            adj = cost.posta_fee_adjustment_id
             if not adj:
-                return True
+                msgs.append(
+                    _("Shipment %(ref)s is missing a fee adjustment.") % {"ref": line.shipment_ref}
+                )
+                continue
             if adj.state == "skipped":
                 continue
             if not adj.move_id:
-                return True
-        return False
+                msgs.append(
+                    _("Shipment %(ref)s has no journal entry yet.") % {"ref": line.shipment_ref}
+                )
+                continue
+            if not core.is_zero(line.allocated_fee - (cost.actual_shipping or 0)):
+                msgs.append(
+                    _(
+                        "Shipment %(ref)s: allocation %(alloc)s does not match recorded fee %(fee)s."
+                    )
+                    % {
+                        "ref": line.shipment_ref,
+                        "alloc": line.allocated_fee,
+                        "fee": cost.actual_shipping,
+                    }
+                )
+            if not core.is_zero(adj.amount - line.allocated_fee):
+                msgs.append(
+                    _(
+                        "Shipment %(ref)s: adjustment amount %(adj)s does not match allocation %(alloc)s."
+                    )
+                    % {
+                        "ref": line.shipment_ref,
+                        "adj": adj.amount,
+                        "alloc": line.allocated_fee,
+                    }
+                )
+            move_amt = core.round_money(
+                sum(
+                    line.debit + line.credit
+                    for line in adj.move_id.line_ids
+                    if line.display_type not in ("line_section", "line_note")
+                )
+                / 2.0
+            )
+            if not core.is_zero(move_amt - line.allocated_fee):
+                msgs.append(
+                    _(
+                        "Shipment %(ref)s: journal entry total %(move)s does not match allocation %(alloc)s."
+                    )
+                    % {"ref": line.shipment_ref, "move": move_amt, "alloc": line.allocated_fee}
+                )
+            if not adj.invoice_id:
+                msgs.append(
+                    _("Shipment %(ref)s: source customer invoice is not set on the adjustment.")
+                    % {"ref": line.shipment_ref}
+                )
+        return msgs
+
+    def _allocation_accounting_pending(self):
+        self.ensure_one()
+        return bool(self._accounting_integrity_messages())
+
+    def _auto_reconcile_batch_state(self):
+        self.ensure_one()
+        issues = self._accounting_integrity_messages()
+        if not self.line_ids:
+            self.write(
+                {
+                    "state": "review",
+                    "message": _("Add shipment lines before processing this settlement."),
+                }
+            )
+            return
+        if issues:
+            if self.line_ids.filtered(lambda l: l.state in ("review", "unmatched", "error")):
+                self.write({"state": "review", "message": "; ".join(issues[:3])})
+            else:
+                self.write({"state": "allocated", "message": "; ".join(issues[:3])})
+        elif self._allocation_accounting_pending():
+            self.write({"state": "allocated", "message": False})
+        else:
+            self.write({"state": "done", "message": False})
 
     def _finalize_after_processing(self, errors):
         self.ensure_one()
         if errors:
             self.write({"state": "error", "message": "; ".join(errors[:5])})
             return
-        if self.line_ids.filtered(lambda l: l.state in ("review", "unmatched")):
-            self.state = "review"
-        elif self._allocation_accounting_pending():
-            self.write({"state": "allocated", "message": False})
-        else:
-            self.write({"state": "done", "message": False})
+        self._auto_reconcile_batch_state()
 
     @api.depends("settlement_ref", "name")
     def _compute_idempotency_key(self):
@@ -132,12 +248,9 @@ class ShopifyPostaShippingFeeBatch(models.Model):
                 raise UserError(_("Idempotency key is required (save after entering settlement reference)."))
 
     def action_repair_inconsistent_state(self):
-        """Recover batches marked done/allocated without accounting evidence."""
+        """Recover batches whose lifecycle does not match accounting evidence."""
         for batch in self:
-            if batch._allocation_accounting_pending():
-                batch.write({"state": "allocated", "accounting_state": "pending"})
-            elif batch.state == "allocated" and not batch._allocation_accounting_pending():
-                batch.write({"state": "done", "accounting_state": "complete"})
+            batch._auto_reconcile_batch_state()
         return True
 
     def action_distribute_allocations(self):
@@ -183,8 +296,10 @@ class ShopifyPostaShippingFeeBatch(models.Model):
     def _ingest_settlement_payload(self, payload, *, adapter_label):
         key = core.make_idempotency_key("posta", "settlement", payload["settlement_ref"])
         existing = self.sudo().search([("idempotency_key", "=", key)], limit=1)
-        if existing and existing.state == "done":
+        if existing and existing.state == "done" and not existing._allocation_accounting_pending():
             return existing
+        if payload.get("membership_verified") is None and "MOCK" in (adapter_label or ""):
+            payload = dict(payload, membership_verified=True)
         vals = {
             "name": _("Settlement %s") % (payload.get("name") or payload["settlement_ref"]),
             "settlement_ref": payload["settlement_ref"],
@@ -193,6 +308,8 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             "total_cash_collected": core.round_money(payload.get("cash_collected")),
             "allocation_mode": payload.get("allocation_mode", batch_core.ALLOC_EXPLICIT),
             "mock_adapter_label": adapter_label,
+            "provider_total_fees": core.round_money(payload.get("total_bosta_fees")),
+            "membership_verified": bool(payload.get("membership_verified")),
             "message": payload.get("disclaimer") or payload.get("message"),
         }
         if existing:
@@ -261,14 +378,11 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             match = cycles[-1]
         if not match:
             raise UserError(_("No Bosta cash cycles returned for the requested window."))
-        rows = list(deliveries or [])
-        if not rows and max_delivery_pages:
-            for row in client.paginate_deliveries(limit=20, max_pages=max_delivery_pages):
-                rows.append(row)
-        payload = build_settlement_batch_payload(match, rows)
+        payload = build_settlement_batch_payload(match, deliveries or [], membership_verified=False)
         if dry_run:
             preview = normalize_cash_cycle_row(match)
-            preview["shipment_count"] = len(payload.get("shipments") or [])
+            preview["shipment_count"] = len(deliveries or [])
+            preview["membership_verified"] = bool(deliveries)
             preview["dry_run"] = True
             return preview
         if (
@@ -279,8 +393,17 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             in ("1", "true", "yes")
         ):
             raise UserError(
-                _("Disable mock adapter (izone.posta_shipping_fee.use_mock_adapter) before live ingest.")
+                _(
+                    "Live Bosta settlement import is disabled while the QA mock adapter is active. "
+                    "Ask an administrator to enable live settlement reads for this environment."
+                )
             )
+        payload["shipments"] = []
+        payload["membership_verified"] = False
+        payload["message"] = _(
+            "Cash cycle totals imported from Bosta. Shipment membership is not verified by the API; "
+            "add lines manually or import a verified settlement report before processing."
+        )
         return self._ingest_settlement_payload(payload, adapter_label=LIVE_ADAPTER_LABEL)
 
     @api.model
@@ -386,6 +509,17 @@ class ShopifyPostaShippingFeeBatchLine(models.Model):
             }
         )
         self.shipping_cost_id = cost.id
+        sync = cost._align_posta_fee_to_allocation(self.allocated_fee)
+        if sync == "posted_mismatch":
+            self.write(
+                {
+                    "state": "review",
+                    "message": _(
+                        "Allocated amount differs from a posted journal entry; use an approved correction."
+                    ),
+                }
+            )
+            return
         adj = cost.posta_fee_adjustment_id
         if cost.state == "unmatched":
             self.state = "unmatched"

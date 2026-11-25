@@ -56,19 +56,23 @@ def normalize_delivery_row(delivery):
     }
 
 
-def build_settlement_batch_payload(cycle_row, deliveries):
+def build_settlement_batch_payload(cycle_row, deliveries, *, membership_verified=False):
     """Compose mock-compatible settlement batch dict for ``ingest_settlement_payload``."""
     batch = normalize_cash_cycle_row(cycle_row)
     shipments = []
-    for d in deliveries or []:
-        norm = normalize_delivery_row(d)
-        if norm.get("shipment_ref"):
-            shipments.append(norm)
-    if not shipments:
-        batch["message"] = (
-            "No deliveries supplied for cycle; import deliveries before processing allocations."
-        )
+    if membership_verified:
+        for d in deliveries or []:
+            norm = normalize_delivery_row(d)
+            if norm.get("shipment_ref"):
+                shipments.append(norm)
+    batch["membership_verified"] = membership_verified
     batch["shipments"] = shipments
+    if not membership_verified:
+        batch["message"] = (
+            "Bosta cash-cycle totals only; shipment membership must be verified manually or via import."
+        )
+    elif not shipments:
+        batch["message"] = "No deliveries supplied for verified import."
     return batch
 
 
