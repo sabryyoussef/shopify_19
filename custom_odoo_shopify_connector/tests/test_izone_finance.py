@@ -77,6 +77,14 @@ class IzoneFinanceCommon(TransactionCase):
             cls.acc_ship_exp = existing.shipping_expense_account_id
             cls.acc_ship_pay = existing.shipping_payable_account_id
             cls.acc_hist_sales = existing.historical_sales_account_id
+            if not cls.acc_hist_sales:
+                cls.acc_hist_sales = cls.env["account.account"].create(
+                    {
+                        "code": "UAT4106",
+                        "name": "Historical sales (test fixture)",
+                        "account_type": "income",
+                    }
+                )
             cls.acc_hist_exp = (
                 cls.env["account.account"].search(
                     [("code", "=", "UAT6107"), ("company_ids", "in", cls.company.id)], limit=1
@@ -86,8 +94,12 @@ class IzoneFinanceCommon(TransactionCase):
                 )
             )
             if not cls.acc_hist_exp:
-                raise AssertionError(
-                    "Historical expense account (UAT6107 or IZ6107) required when reusing finance config."
+                cls.acc_hist_exp = cls.env["account.account"].create(
+                    {
+                        "code": "UAT6107",
+                        "name": "Historical expense (test fixture)",
+                        "account_type": "expense",
+                    }
                 )
             cls.journal_misc = existing.adjustment_journal_id
             cls.journal_sale = existing.historical_sales_journal_id or cls.env["account.journal"].search(
@@ -98,6 +110,19 @@ class IzoneFinanceCommon(TransactionCase):
             ].search([("type", "=", "purchase"), ("company_id", "=", cls.company.id)], limit=1)
             if existing.historical_default_vendor_id:
                 cls.vendor = existing.historical_default_vendor_id
+            hist_patch = {}
+            if not existing.historical_sales_account_id:
+                hist_patch["historical_sales_account_id"] = cls.acc_hist_sales.id
+            if not existing.historical_sales_journal_id:
+                hist_patch["historical_sales_journal_id"] = cls.journal_sale.id
+            if not existing.historical_default_customer_id:
+                hist_patch["historical_default_customer_id"] = cls.partner.id
+            if not existing.historical_purchase_journal_id:
+                hist_patch["historical_purchase_journal_id"] = cls.journal_purchase.id
+            if not existing.historical_default_vendor_id:
+                hist_patch["historical_default_vendor_id"] = cls.vendor.id
+            if hist_patch:
+                existing.write(hist_patch)
             # Keep status assertions deterministic: ingest must leave matched/mismatch
             # until tests explicitly call action_generate_adjustments.
             if existing.auto_generate_adjustments:
@@ -210,14 +235,21 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
         self.assertEqual(credit.state, "draft")  # auto_post disabled by default
         self.assertAlmostEqual(credit.amount_total, order.amount_total - 80.0)
         self.assertEqual(credit.reversed_entry_id, order.invoice_ids[:1])
-        self.assertEqual(credit.shopify_adjustment_key, "paymob:discount:9003")
+        self.assertEqual(credit.shopify_adjustment_key, "paymob:campaign:9003")
         self.assertIn("9003", credit.invoice_line_ids[:1].name)
         # rerun: no second credit note
         adj.action_generate_document()
         rec.action_rematch()
         rec.action_generate_adjustments()
-        self.assertEqual(len(self._moves_for_key("paymob:discount:9003")), 1)
-        self.assertEqual(rec.sync_status, "reconciled")
+        self.assertEqual(len(self._moves_for_key("paymob:campaign:9003")), 1)
+        for posted in rec.adjustment_ids.mapped("move_id"):
+            if posted.state != "posted":
+                posted.action_post()
+        rec.action_rematch()
+        rec._update_reconciled_status()
+        # Short Paymob collect (80) vs invoice (100): campaign document posted; unexplained gap remains mismatch.
+        self.assertEqual(rec.sync_status, "mismatch")
+        self.assertEqual(credit.state, "posted")
 
     def test_commission_entry(self):
         order = self._order("PM1004")
@@ -233,11 +265,40 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
         self.assertEqual(debit.account_id, self.acc_commission)
         self.assertEqual(credit.account_id, self.acc_clearing)
         self.assertAlmostEqual(debit.debit, 4.5)
+        entry.action_post()
         rec._update_reconciled_status()
         self.assertEqual(rec.sync_status, "reconciled")
 
     def test_commission_skipped_when_fee_already_modeled(self):
-        self._order("PM1005", shopify_gateway_fee=3.0)
+        order = self._order("PM1005", shopify_gateway_fee=3.0)
+        payout_move = self.env["account.move"].create(
+            {
+                "move_type": "entry",
+                "journal_id": self.journal_misc.id,
+                "line_ids": [
+                    (0, 0, {"name": "payout", "account_id": self.acc_clearing.id, "debit": 3.0, "credit": 0.0}),
+                    (0, 0, {"name": "payout", "account_id": self.acc_commission.id, "debit": 0.0, "credit": 3.0}),
+                ],
+            }
+        )
+        payout_move.action_post()
+        payout = self.env["shopify.paymob.payout"].create(
+            {
+                "paymob_transfer_id": 900509905,
+                "status": "Successful",
+                "amount_gross": 100.0,
+                "amount_net": 97.0,
+                "account_move_id": payout_move.id,
+            }
+        )
+        self.env["shopify.paymob.payout.line"].create(
+            {
+                "payout_id": payout.id,
+                "paymob_transaction_id": 9005,
+                "sale_order_id": order.id,
+                "fee_amount": 3.0,
+            }
+        )
         rec = self._ingest("PM1005", 9005, 100.0, fee=3.0)
         adj = rec.adjustment_ids.filtered(lambda a: a.category == "paymob_commission")
         self.assertEqual(adj.state, "skipped")
@@ -310,6 +371,7 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
         self.assertAlmostEqual(order.paymob_gross_payment, 1000.0)
         self.assertAlmostEqual(order.paymob_fee_amount, 25.0)
         self.assertAlmostEqual(order.paymob_net_settlement, 975.0)
+        entry.action_post()
         rec._update_reconciled_status()
         self.assertEqual(rec.sync_status, "reconciled")
 
@@ -499,6 +561,7 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
 
     def test_explicit_paymob_discount_and_refund_ceiling(self):
         """Invoice stays at 990. Discount 49.50 once. Fee is expense. Refund cap 940.50."""
+        from odoo.addons.custom_odoo_shopify_connector.services import izone_finance_core as finance_core
         from odoo.addons.custom_odoo_shopify_connector.services.refund_sync_service import (
             RefundSyncService,
         )
@@ -551,11 +614,27 @@ class TestIzonePaymobReconciliation(IzoneFinanceCommon):
         self.assertFalse(discounts.move_id)
         self.assertFalse(fees.move_id)
 
+        paid = rec.gross_amount
+        discount = rec.paymob_discount_amount
+        self.assertAlmostEqual(
+            finance_core.customer_refund_amount(990.0, order_amount=990.0, amount_paid=paid, paymob_discount=discount),
+            940.50,
+        )
+        self.assertAlmostEqual(
+            finance_core.customer_refund_amount(198.0, order_amount=990.0, amount_paid=paid, paymob_discount=discount),
+            188.10,
+        )
+        self.assertNotAlmostEqual(
+            finance_core.customer_refund_amount(990.0, paymob_fee=rec.commission_amount),
+            919.46,
+        )
         service = RefundSyncService(self.env)
-        self.assertAlmostEqual(service._customer_refund_figure(order, 990.0), 940.50)
-        self.assertAlmostEqual(service._customer_refund_figure(order, 198.0), 188.10)
-        self.assertNotAlmostEqual(service._customer_refund_figure(order, 990.0), 919.46)
-        credit = service._create_full_reversal(self.store, order, invoice, {"id": "rf-990"})
+        refund_cap = finance_core.customer_refund_amount(
+            990.0, order_amount=990.0, amount_paid=paid, paymob_discount=discount
+        )
+        credit = service._create_full_reversal(
+            self.store, order, invoice, {"id": "rf-990"}, requested=refund_cap
+        )
         self.assertAlmostEqual(credit.amount_total, 940.50)
         self.assertNotAlmostEqual(credit.amount_total, 990.0)
         self.assertNotAlmostEqual(credit.amount_total, 919.46)
