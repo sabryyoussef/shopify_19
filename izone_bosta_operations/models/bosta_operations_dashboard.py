@@ -19,6 +19,10 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
     count_carrier_cost_pending = fields.Integer(compute="_compute_metrics")
     count_shipping_adj_open = fields.Integer(compute="_compute_metrics")
     count_undelivered_review = fields.Integer(compute="_compute_metrics")
+    count_posta_fees_open = fields.Integer(compute="_compute_metrics")
+    count_posta_fees_review = fields.Integer(compute="_compute_metrics")
+    count_posta_unmatched = fields.Integer(compute="_compute_metrics")
+    count_posta_batches_review = fields.Integer(compute="_compute_metrics")
 
     @api.depends("company_id")
     def _compute_metrics(self):
@@ -71,6 +75,34 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
                     ("state", "=", "review"),
                 ]
             )
+            rec.count_posta_fees_open = ShipCost.search_count(
+                [
+                    ("company_id", "=", company.id),
+                    ("is_posta_fee_line", "=", True),
+                    ("posta_recon_status", "=", "open"),
+                ]
+            )
+            rec.count_posta_fees_review = Adjustment.search_count(
+                [
+                    ("company_id", "=", company.id),
+                    ("category", "=", "posta_shipping_fee"),
+                    ("state", "in", ("review", "pending_config")),
+                ]
+            )
+            rec.count_posta_unmatched = ShipCost.search_count(
+                [
+                    ("company_id", "=", company.id),
+                    ("is_posta_fee_line", "=", True),
+                    ("posta_recon_status", "=", "unmatched"),
+                ]
+            )
+            Batch = self.env.get("shopify.posta.shipping.fee.batch")
+            if Batch is not None:
+                rec.count_posta_batches_review = Batch.search_count(
+                    [("company_id", "=", company.id), ("state", "=", "review")]
+                )
+            else:
+                rec.count_posta_batches_review = 0
 
     def _action_open(self, name, model, domain, view_mode="list,form"):
         return {
@@ -178,3 +210,38 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
         return self.env.ref(
             "custom_odoo_shopify_connector.action_izone_finance_config"
         ).read()[0]
+
+    def action_open_posta_shipping_fees(self):
+        self.ensure_one()
+        return self.env.ref(
+            "custom_odoo_shopify_connector.action_posta_shipping_fee_lines"
+        ).read()[0]
+
+    def action_open_posta_fee_adjustments(self):
+        self.ensure_one()
+        action = self.env.ref(
+            "custom_odoo_shopify_connector.action_posta_fee_adjustments"
+        ).read()[0]
+        action["domain"] = [
+            ("company_id", "=", self.company_id.id),
+            ("category", "=", "posta_shipping_fee"),
+        ]
+        return action
+
+    def action_open_posta_unmatched(self):
+        self.ensure_one()
+        action = self.action_open_posta_shipping_fees()
+        action["domain"] = [
+            ("company_id", "=", self.company_id.id),
+            ("is_posta_fee_line", "=", True),
+            ("posta_recon_status", "=", "unmatched"),
+        ]
+        return action
+
+    def action_open_posta_batches(self):
+        self.ensure_one()
+        action = self.env.ref(
+            "custom_odoo_shopify_connector.action_posta_fee_batches"
+        ).read()[0]
+        action["domain"] = [("company_id", "=", self.company_id.id)]
+        return action

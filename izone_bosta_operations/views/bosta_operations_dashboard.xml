@@ -44,6 +44,18 @@
                         <button name="action_open_undelivered_review" type="object" class="oe_stat_button" icon="fa-flag">
                             <field name="count_undelivered_review" widget="statinfo" string="Undelivered review"/>
                         </button>
+                        <button name="action_open_posta_shipping_fees" type="object" class="oe_stat_button" icon="fa-paper-plane">
+                            <field name="count_posta_fees_open" widget="statinfo" string="Posta fees open"/>
+                        </button>
+                        <button name="action_open_posta_fee_adjustments" type="object" class="oe_stat_button" icon="fa-minus-circle">
+                            <field name="count_posta_fees_review" widget="statinfo" string="Posta fee review"/>
+                        </button>
+                        <button name="action_open_posta_unmatched" type="object" class="oe_stat_button" icon="fa-unlink">
+                            <field name="count_posta_unmatched" widget="statinfo" string="Posta unmatched"/>
+                        </button>
+                        <button name="action_open_posta_batches" type="object" class="oe_stat_button" icon="fa-archive">
+                            <field name="count_posta_batches_review" widget="statinfo" string="Settlement review"/>
+                        </button>
                     </group>
                 </sheet>
             </form>

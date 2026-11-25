@@ -262,6 +262,25 @@ class ShopifyShippingCostLine(models.Model):
         readonly=True,
         copy=False,
     )
+    posta_gross_collected = fields.Monetary(currency_field="currency_id")
+    posta_net_collected = fields.Monetary(currency_field="currency_id")
+    posta_payment_method = fields.Char(compute="_compute_posta_display", store=True)
+    posta_recon_status = fields.Selection(
+        [
+            ("none", "N/A"),
+            ("open", "Open"),
+            ("review", "Review"),
+            ("posted", "Document Posted"),
+            ("skipped", "Skipped"),
+            ("unmatched", "Unmatched"),
+        ],
+        compute="_compute_posta_display",
+        store=True,
+    )
+    is_posta_fee_line = fields.Boolean(compute="_compute_posta_display", store=True)
+    invoice_id = fields.Many2one(
+        "account.move", string="Customer Invoice", compute="_compute_posta_display", store=True
+    )
     raw_payload = fields.Text()
     message = fields.Char()
 
@@ -274,6 +293,71 @@ class ShopifyShippingCostLine(models.Model):
     def _compute_difference(self):
         for rec in self:
             rec.difference = core.round_money((rec.actual_shipping or 0.0) - (rec.expected_shipping or 0.0))
+
+    @api.depends(
+        "idempotency_key",
+        "sale_order_id",
+        "state",
+        "posta_fee_adjustment_id",
+        "posta_fee_adjustment_id.state",
+        "posta_fee_adjustment_id.move_id.state",
+        "sale_order_id.shopify_payment_gateway",
+        "sale_order_id.invoice_ids",
+    )
+    def _compute_posta_display(self):
+        for rec in self:
+            rec.is_posta_fee_line = bool(
+                rec.idempotency_key and "shipping_fee" in (rec.idempotency_key or "")
+            )
+            rec.posta_payment_method = (
+                (rec.sale_order_id.shopify_payment_gateway or "") if rec.sale_order_id else ""
+            )
+            inv = rec.sale_order_id.invoice_ids[:1] if rec.sale_order_id else False
+            rec.invoice_id = inv.id if inv else False
+            if not rec.is_posta_fee_line:
+                rec.posta_recon_status = "none"
+                continue
+            if rec.state == "unmatched":
+                rec.posta_recon_status = "unmatched"
+            elif rec.posta_fee_adjustment_id:
+                adj = rec.posta_fee_adjustment_id
+                if adj.state == "review":
+                    rec.posta_recon_status = "review"
+                elif adj.state == "skipped":
+                    rec.posta_recon_status = "skipped"
+                elif adj.move_id and adj.move_id.state == "posted":
+                    rec.posta_recon_status = "posted"
+                else:
+                    rec.posta_recon_status = "open"
+            else:
+                rec.posta_recon_status = "open"
+
+    def action_retry_posta_fee(self):
+        for rec in self:
+            if not rec.is_posta_fee_line:
+                continue
+            rec._reconcile_posta_fee()
+        return True
+
+    def action_open_posta_adjustment(self):
+        self.ensure_one()
+        adj = self.posta_fee_adjustment_id
+        if not adj:
+            raise UserError(_("No Posta fee adjustment linked."))
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "shopify.financial.adjustment",
+            "view_mode": "form",
+            "res_id": adj.id,
+            "target": "current",
+        }
+
+    def action_generate_posta_adjustment(self):
+        adj = self.mapped("posta_fee_adjustment_id").filtered(
+            lambda a: a and not a.move_id and a.state in ("draft", "pending_config", "error")
+        )
+        adj.action_generate_document()
+        return True
 
     @api.model
     def _find_order(self, shipment_ref, order_ref=None):
@@ -417,6 +501,12 @@ class ShopifyShippingCostLine(models.Model):
             "order_ref": values.get("order_ref") or False,
             "statement_ref": values.get("statement_ref") or False,
             "statement_date": core.parse_date(values.get("statement_date")) or False,
+            "posta_gross_collected": core.round_money(values.get("gross_collected"))
+            if values.get("gross_collected") not in (None, "")
+            else 0.0,
+            "posta_net_collected": core.round_money(values.get("net_collected"))
+            if values.get("net_collected") not in (None, "")
+            else 0.0,
             "raw_payload": json.dumps(values.get("raw") or {}, default=str)[:8000],
         }
         if rec:
@@ -502,6 +592,8 @@ class ShopifyShippingCostLine(models.Model):
             state = "draft"
             if item["direction"] == core.POSTA_DIR_SETTLED:
                 state = "skipped"
+            elif item["direction"] == "review":
+                state = "review"
             adjustment = Adjustment._upsert(
                 {
                     "name": _("Posta shipping fee %s") % rec.name,
@@ -520,10 +612,9 @@ class ShopifyShippingCostLine(models.Model):
                     "actual_amount": item.get("actual") or 0.0,
                     "amount": item["amount"],
                     "source_date": rec.statement_date or False,
-                    "message": pay_ctx.get("collection_reason"),
+                    "message": item.get("message") or pay_ctx.get("collection_reason"),
                 }
             )
-            adjustment.with_context(izone_payment_context=pay_ctx)
             rec.write(
                 {
                     "posta_fee_adjustment_id": adjustment.id,

@@ -62,6 +62,7 @@ from . import izone_paymob_reconciliation
 from . import shopify_external_payment
 from . import shopify_paymob_payout
 from . import izone_shipping_reconciliation
+from . import izone_posta_shipping_fee_batch
 from . import izone_gift_box
 from . import izone_historical_import
 from . import izone_closing_inventory

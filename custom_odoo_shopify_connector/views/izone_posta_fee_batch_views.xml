@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_posta_ship_fee_batch_form" model="ir.ui.view">
+        <field name="name">shopify.posta.shipping.fee.batch.form</field>
+        <field name="model">shopify.posta.shipping.fee.batch</field>
+        <field name="arch" type="xml">
+            <form string="Posta Fee Settlement Batch">
+                <header>
+                    <button name="action_process_allocations" type="object" string="Process" class="btn-primary"
+                            invisible="state not in ('draft','review','error')"/>
+                    <button name="action_retry_failed_lines" type="object" string="Retry failed"
+                            invisible="state != 'error'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,processing,done"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="settlement_ref"/>
+                        <field name="carrier"/>
+                        <field name="allocation_mode"/>
+                        <field name="total_fees"/>
+                        <field name="total_cash_collected"/>
+                        <field name="rounding_delta" readonly="1"/>
+                        <field name="mock_adapter_label" readonly="1"/>
+                        <field name="message" readonly="1"/>
+                    </group>
+                    <field name="line_ids">
+                        <list>
+                            <field name="shipment_ref"/>
+                            <field name="order_ref"/>
+                            <field name="allocated_fee"/>
+                            <field name="gross_collected"/>
+                            <field name="net_collected"/>
+                            <field name="shipping_cost_id"/>
+                            <field name="state" widget="badge"/>
+                            <field name="message"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_posta_ship_fee_batch_list" model="ir.ui.view">
+        <field name="name">shopify.posta.shipping.fee.batch.list</field>
+        <field name="model">shopify.posta.shipping.fee.batch</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="settlement_ref"/>
+                <field name="total_fees" sum="Total"/>
+                <field name="state" widget="badge"/>
+                <field name="mock_adapter_label"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_posta_fee_batches" model="ir.actions.act_window">
+        <field name="name">Posta Fee Settlements (MOCK)</field>
+        <field name="res_model">shopify.posta.shipping.fee.batch</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_posta_ship_fee_line_list" model="ir.ui.view">
+        <field name="name">shopify.shipping.cost.line.posta.fee.list</field>
+        <field name="model">shopify.shipping.cost.line</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="shipment_ref"/>
+                <field name="sale_order_id"/>
+                <field name="invoice_id"/>
+                <field name="posta_payment_method"/>
+                <field name="posta_gross_collected"/>
+                <field name="posta_net_collected"/>
+                <field name="actual_shipping" string="Shipping fee"/>
+                <field name="posta_fee_adjustment_id"/>
+                <field name="posta_recon_status" widget="badge"/>
+                <field name="statement_ref"/>
+                <field name="statement_date"/>
+                <button name="action_retry_posta_fee" type="object" string="Retry" icon="fa-refresh"/>
+                <button name="action_open_posta_adjustment" type="object" string="Adjustment" icon="fa-balance-scale"
+                        invisible="not posta_fee_adjustment_id"/>
+                <button name="action_generate_posta_adjustment" type="object" string="Generate entry"
+                        invisible="posta_recon_status != 'open'"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_posta_shipping_fee_lines" model="ir.actions.act_window">
+        <field name="name">Posta Shipping Fees</field>
+        <field name="res_model">shopify.shipping.cost.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_posta_fee_line', '=', True)]</field>
+        <field name="context">{}</field>
+        <field name="view_id" ref="view_posta_ship_fee_line_list"/>
+    </record>
+
+    <record id="view_posta_fee_adjustment_list" model="ir.ui.view">
+        <field name="name">shopify.financial.adjustment.posta.fee.list</field>
+        <field name="model">shopify.financial.adjustment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="external_ref"/>
+                <field name="amount"/>
+                <field name="direction"/>
+                <field name="state" widget="badge"/>
+                <field name="move_id"/>
+                <field name="message"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_posta_fee_adjustments" model="ir.actions.act_window">
+        <field name="name">Posta Fee Adjustments</field>
+        <field name="res_model">shopify.financial.adjustment</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('category', '=', 'posta_shipping_fee')]</field>
+        <field name="view_id" ref="view_posta_fee_adjustment_list"/>
+    </record>
+</odoo>

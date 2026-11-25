@@ -41,12 +41,55 @@
       "actual_shipping_fee": 30.0,
       "accounting_scenario": "expense_new"
     },
+    "mixed_payment_review": {
+      "shipment_ref": "MOCK-TRK-MIXED-PAY",
+      "order_ref": "MOCK-SO-MIXED",
+      "actual_shipping_fee": 40.0,
+      "payment_method": "mixed",
+      "note": "exercise review via ambiguous gateway in odoo test"
+    },
     "returned_shipment_fee_correction": {
       "shipment_ref": "MOCK-TRK-RETURN-REV",
       "order_ref": "MOCK-SO-RETURN",
       "actual_shipping_fee": -25.0,
       "accounting_scenario": "expense_new",
       "note": "correction uses negative fee — review in UI"
+    }
+  },
+  "settlement_batches": {
+    "mock_settlement_week_20261125": {
+      "settlement_ref": "MOCK-SETTLE-20261125",
+      "carrier": "bosta",
+      "total_bosta_fees": 80.0,
+      "cash_collected": 1920.0,
+      "allocation_mode": "explicit",
+      "shipments": [
+        {
+          "shipment_ref": "MOCK-BATCH-A",
+          "order_ref": "MOCK-BATCH-ORD-A",
+          "allocated_fee": 50.0,
+          "gross_collected": 1000.0,
+          "net_collected": 950.0,
+          "accounting_scenario": "expense_new"
+        },
+        {
+          "shipment_ref": "MOCK-BATCH-B",
+          "order_ref": "MOCK-BATCH-ORD-B",
+          "allocated_fee": 30.0,
+          "gross_collected": 500.0,
+          "net_collected": 470.0,
+          "accounting_scenario": "expense_new"
+        }
+      ]
+    },
+    "mock_settlement_rounding_review": {
+      "settlement_ref": "MOCK-SETTLE-ROUND",
+      "total_bosta_fees": 100.01,
+      "allocation_mode": "explicit",
+      "shipments": [
+        {"shipment_ref": "MOCK-ROUND-1", "allocated_fee": 50.0},
+        {"shipment_ref": "MOCK-ROUND-2", "allocated_fee": 49.99}
+      ]
     }
   }
 }

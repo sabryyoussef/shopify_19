@@ -144,3 +144,105 @@ class TestWp1060PostaShippingFee(IzoneFinanceCommon):
         )
         self.assertEqual(line.adjustment_id.category, "shipping_diff")
         self.assertFalse(line.posta_fee_adjustment_id)
+
+    def test_scenario_b_accrued_payable(self):
+        self._order(
+            "WP1060-ACC",
+            shopify_payment_gateway="cash_on_delivery",
+            posta_tracking_ref="WP1060-TRK-ACC",
+        )
+        line = self.env["shopify.shipping.cost.line"].record_posta_shipping_fee(
+            {
+                "shipment_ref": "WP1060-TRK-ACC",
+                "actual_fee": 45.0,
+                "expense_accrued": True,
+            }
+        )
+        adj = line.posta_fee_adjustment_id
+        self.assertEqual(adj.direction, "posta_fee_accrual")
+        adj.action_generate_document()
+        move = adj.move_id
+        self.assertEqual(
+            move.line_ids.filtered(lambda l: l.debit).account_id,
+            self.config.shipping_payable_account_id,
+        )
+
+    def test_negative_fee_correction_review(self):
+        self._order(
+            "WP1060-NEG",
+            shopify_payment_gateway="cash_on_delivery",
+            posta_tracking_ref="WP1060-TRK-NEG",
+        )
+        line = self.env["shopify.shipping.cost.line"].record_posta_shipping_fee(
+            {"shipment_ref": "WP1060-TRK-NEG", "actual_fee": -25.0}
+        )
+        adj = line.posta_fee_adjustment_id
+        self.assertEqual(adj.state, "review")
+        adj.action_generate_document()
+        self.assertFalse(adj.move_id)
+
+    def test_concurrent_duplicate_does_not_double_move(self):
+        self._order(
+            "WP1060-CONC",
+            shopify_payment_gateway="cash_on_delivery",
+            posta_tracking_ref="WP1060-TRK-CONC",
+        )
+        Ship = self.env["shopify.shipping.cost.line"]
+        line = Ship.record_posta_shipping_fee(
+            {"shipment_ref": "WP1060-TRK-CONC", "actual_fee": 50.0}
+        )
+        adj = line.posta_fee_adjustment_id
+        adj.action_generate_document()
+        move1 = adj.move_id
+        Ship.record_posta_shipping_fee(
+            {"shipment_ref": "WP1060-TRK-CONC", "actual_fee": 50.0}
+        )
+        adj.action_generate_document()
+        self.assertEqual(adj.move_id, move1)
+        self.assertEqual(len(self._moves_for_key(adj.idempotency_key)), 1)
+
+    def test_mock_settlement_batch_two_shipments(self):
+        self._order(
+            "MOCK-BATCH-ORD-A",
+            price=950.0,
+            shopify_payment_gateway="cash_on_delivery",
+            posta_tracking_ref="MOCK-BATCH-A",
+        )
+        self._order(
+            "MOCK-BATCH-ORD-B",
+            price=470.0,
+            shopify_payment_gateway="cash_on_delivery",
+            posta_tracking_ref="MOCK-BATCH-B",
+        )
+        Batch = self.env["shopify.posta.shipping.fee.batch"]
+        batch = Batch.ingest_mock_batch("mock_settlement_week_20261125")
+        batch.action_process_allocations()
+        self.assertEqual(batch.state, "done")
+        lines = self.env["shopify.shipping.cost.line"].search(
+            [("shipment_ref", "in", ["MOCK-BATCH-A", "MOCK-BATCH-B"])]
+        )
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(l.posta_fee_adjustment_id for l in lines))
+
+    def test_settlement_rounding_mismatch_review(self):
+        Batch = self.env["shopify.posta.shipping.fee.batch"]
+        batch = Batch.ingest_mock_batch("mock_settlement_rounding_review")
+        self.assertEqual(batch.state, "review")
+
+    def test_cod_net_vs_gross_on_line(self):
+        self._order(
+            "WP1060-NET",
+            price=950.0,
+            shopify_payment_gateway="cash_on_delivery",
+            posta_tracking_ref="WP1060-TRK-NET",
+        )
+        line = self.env["shopify.shipping.cost.line"].record_posta_shipping_fee(
+            {
+                "shipment_ref": "WP1060-TRK-NET",
+                "actual_fee": 50.0,
+                "gross_collected": 1000.0,
+                "net_collected": 950.0,
+            }
+        )
+        self.assertAlmostEqual(line.posta_gross_collected, 1000.0)
+        self.assertAlmostEqual(line.posta_net_collected, 950.0)

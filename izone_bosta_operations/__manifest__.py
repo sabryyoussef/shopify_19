@@ -1,6 +1,6 @@
 {
     "name": "iZone Bosta Operations",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.1.0",
     "summary": "Standalone launcher for Bosta/Posta shipment, COD, and carrier finance operations.",
     "category": "Operations",
     "license": "LGPL-3",

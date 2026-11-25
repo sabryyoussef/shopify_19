@@ -39,6 +39,23 @@ def get_scenario(name):
     return scenario
 
 
+def list_settlement_batches():
+    data = _load()
+    return sorted(data.get("settlement_batches", {}).keys())
+
+
+def get_settlement_batch(name):
+    data = _load()
+    batch = data.get("settlement_batches", {}).get(name)
+    if not batch:
+        raise KeyError("Unknown mock settlement batch %s" % name)
+    batch = dict(batch)
+    batch["adapter"] = MOCK_ADAPTER_LABEL
+    batch["disclaimer"] = data.get("disclaimer")
+    batch["verified_production_contract"] = False
+    return batch
+
+
 def iter_all_fee_events():
     """Yield normalized fee-ingest dicts for connector jobs (mock only)."""
     for name in list_scenarios():

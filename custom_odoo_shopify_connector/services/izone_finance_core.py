@@ -519,7 +519,21 @@ def select_posta_shipping_fee_adjustment(
     Full carrier fees use ``posta_shipping_fee`` even when actual equals expected
   shipping on the invoice (client 1000 / fee 50 / net 950 pattern).
     """
-    fee = round_money(abs(to_float(actual_fee)), rounding)
+    fee_raw = to_float(actual_fee)
+    if fee_raw < 0:
+        fee = round_money(abs(fee_raw), rounding)
+        return [
+            {
+                "category": CAT_POSTA_SHIPPING_FEE,
+                "amount": fee,
+                "direction": "review",
+                "base": round_money(invoice_total, rounding) if invoice_total is not None else 0.0,
+                "actual": round_money(gross_collected, rounding) if gross_collected is not None else 0.0,
+                "scenario": POSTA_SCENARIO_EXPENSE_NEW,
+                "message": "negative_fee_correction",
+            }
+        ]
+    fee = round_money(abs(fee_raw), rounding)
     if is_zero(fee, rounding):
         return []
     scenario = resolve_posta_shipping_scenario(

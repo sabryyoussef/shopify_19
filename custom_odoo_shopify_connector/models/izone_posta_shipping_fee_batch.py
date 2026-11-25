@@ -1,0 +1,217 @@
+# -*- coding: utf-8 -*-
+"""Settlement-level Posta / Bosta fee batches (MOCK ingest contract on TEST)."""
+import json
+import logging
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+
+from ..services import izone_finance_core as core
+from ..services import posta_shipping_fee_batch_core as batch_core
+
+_logger = logging.getLogger(__name__)
+
+
+class ShopifyPostaShippingFeeBatch(models.Model):
+    _name = "shopify.posta.shipping.fee.batch"
+    _description = "Posta Shipping Fee Settlement Batch"
+    _order = "id desc"
+
+    name = fields.Char(required=True)
+    idempotency_key = fields.Char(required=True, index=True, copy=False, readonly=True)
+    settlement_ref = fields.Char(required=True, index=True)
+    carrier = fields.Char(default="bosta", index=True)
+    company_id = fields.Many2one(
+        "res.company", required=True, default=lambda self: self.env.company, index=True
+    )
+    currency_id = fields.Many2one(
+        "res.currency", default=lambda self: self.env.company.currency_id
+    )
+    allocation_mode = fields.Selection(
+        [
+            (batch_core.ALLOC_EXPLICIT, "Explicit per shipment (MOCK)"),
+            (batch_core.ALLOC_EQUAL, "Equal split"),
+            (batch_core.ALLOC_WEIGHTED, "Weighted by invoice total"),
+        ],
+        default=batch_core.ALLOC_EXPLICIT,
+        required=True,
+    )
+    total_fees = fields.Monetary(currency_field="currency_id")
+    total_cash_collected = fields.Monetary(currency_field="currency_id")
+    state = fields.Selection(
+        [
+            ("draft", "Draft"),
+            ("review", "Needs Review"),
+            ("processing", "Processing"),
+            ("done", "Done"),
+            ("error", "Error"),
+        ],
+        default="draft",
+        required=True,
+        index=True,
+    )
+    message = fields.Text()
+    mock_adapter_label = fields.Char(readonly=True)
+    line_ids = fields.One2many(
+        "shopify.posta.shipping.fee.batch.line", "batch_id", string="Allocations"
+    )
+    rounding_delta = fields.Monetary(currency_field="currency_id", readonly=True)
+
+    _batch_idempotency_uniq = models.Constraint(
+        "unique(idempotency_key)",
+        "This settlement batch was already ingested.",
+    )
+
+    @api.model
+    def ingest_mock_batch(self, settlement_key):
+        from ..services.posta_shipping_fee_mock_adapter import get_settlement_batch, MOCK_ADAPTER_LABEL
+
+        payload = get_settlement_batch(settlement_key)
+        key = core.make_idempotency_key("posta", "settlement", payload["settlement_ref"])
+        existing = self.sudo().search([("idempotency_key", "=", key)], limit=1)
+        if existing and existing.state == "done":
+            return existing
+        vals = {
+            "name": _("Settlement %s") % payload["settlement_ref"],
+            "settlement_ref": payload["settlement_ref"],
+            "idempotency_key": key,
+            "carrier": payload.get("carrier", "bosta"),
+            "total_fees": core.round_money(payload.get("total_bosta_fees")),
+            "total_cash_collected": core.round_money(payload.get("cash_collected")),
+            "allocation_mode": payload.get("allocation_mode", batch_core.ALLOC_EXPLICIT),
+            "mock_adapter_label": MOCK_ADAPTER_LABEL,
+            "message": payload.get("disclaimer"),
+        }
+        if existing:
+            existing.write(vals)
+            existing.line_ids.unlink()
+            batch = existing
+        else:
+            batch = self.sudo().create(vals)
+        alloc = batch_core.allocate_settlement_fees(
+            total_fees=batch.total_fees,
+            shipments=payload.get("shipments") or [],
+            allocation_mode=batch.allocation_mode,
+        )
+        batch.rounding_delta = alloc.get("rounding_delta") or 0.0
+        if alloc["status"] != batch_core.STATUS_OK:
+            batch.write({"state": "review", "message": alloc.get("message")})
+        else:
+            batch.write({"state": "draft", "message": False})
+            BatchLine = self.env["shopify.posta.shipping.fee.batch.line"]
+            for row in alloc["rows"]:
+                BatchLine.create(
+                    {
+                        "batch_id": batch.id,
+                        "shipment_ref": row["shipment_ref"],
+                        "order_ref": row.get("order_ref"),
+                        "allocated_fee": row["allocated_fee"],
+                        "gross_collected": row.get("gross_collected"),
+                        "net_collected": row.get("net_collected"),
+                        "scenario_hint": row.get("accounting_scenario"),
+                        "fee_already_settled": row.get("fee_already_settled", False),
+                        "expense_accrued": row.get("expense_accrued", False),
+                        "state": "pending",
+                    }
+                )
+        return batch
+
+    def action_process_allocations(self):
+        ShipCost = self.env["shopify.shipping.cost.line"].sudo()
+        for batch in self:
+            if batch.state not in ("draft", "review", "error"):
+                continue
+            batch.env.cr.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                ["posta-settlement:%s" % batch.settlement_ref],
+            )
+            batch.state = "processing"
+            errors = []
+            for line in batch.line_ids:
+                try:
+                    line._process_allocation(ShipCost, batch)
+                except UserError as err:
+                    line.write({"state": "error", "message": str(err)})
+                    errors.append(str(err))
+                except Exception as err:  # pragma: no cover
+                    _logger.exception("Batch line %s failed", line.shipment_ref)
+                    line.write({"state": "error", "message": str(err)})
+                    errors.append(str(err))
+            if errors:
+                batch.write({"state": "error", "message": "; ".join(errors[:5])})
+            elif batch.line_ids.filtered(lambda l: l.state in ("review", "unmatched")):
+                batch.state = "review"
+            else:
+                batch.state = "done"
+        return True
+
+    def action_retry_failed_lines(self):
+        for batch in self:
+            lines = batch.line_ids.filtered(lambda l: l.state in ("error", "pending"))
+            if lines:
+                lines.write({"state": "pending"})
+            batch.action_process_allocations()
+        return True
+
+
+class ShopifyPostaShippingFeeBatchLine(models.Model):
+    _name = "shopify.posta.shipping.fee.batch.line"
+    _description = "Posta Shipping Fee Batch Allocation Line"
+
+    batch_id = fields.Many2one(
+        "shopify.posta.shipping.fee.batch", required=True, ondelete="cascade", index=True
+    )
+    shipment_ref = fields.Char(required=True, index=True)
+    order_ref = fields.Char()
+    allocated_fee = fields.Monetary(currency_field="currency_id")
+    gross_collected = fields.Monetary(currency_field="currency_id")
+    net_collected = fields.Monetary(currency_field="currency_id")
+    currency_id = fields.Many2one(related="batch_id.currency_id")
+    shipping_cost_id = fields.Many2one("shopify.shipping.cost.line", readonly=True)
+    scenario_hint = fields.Char()
+    fee_already_settled = fields.Boolean()
+    expense_accrued = fields.Boolean()
+    state = fields.Selection(
+        [
+            ("pending", "Pending"),
+            ("recorded", "Recorded"),
+            ("skipped", "Skipped"),
+            ("review", "Review"),
+            ("unmatched", "Unmatched"),
+            ("error", "Error"),
+        ],
+        default="pending",
+        required=True,
+        index=True,
+    )
+    message = fields.Char()
+
+    def _process_allocation(self, ShipCost, batch):
+        self.ensure_one()
+        cost = ShipCost.record_posta_shipping_fee(
+            {
+                "shipment_ref": self.shipment_ref,
+                "order_ref": self.order_ref,
+                "actual_fee": self.allocated_fee,
+                "carrier": batch.carrier,
+                "statement_ref": batch.settlement_ref,
+                "gross_collected": self.gross_collected,
+                "scenario_hint": self.scenario_hint,
+                "fee_already_settled": self.fee_already_settled,
+                "expense_accrued": self.expense_accrued,
+                "raw": {
+                    "batch_id": batch.id,
+                    "mock_adapter": batch.mock_adapter_label,
+                },
+            }
+        )
+        self.shipping_cost_id = cost.id
+        adj = cost.posta_fee_adjustment_id
+        if cost.state == "unmatched":
+            self.state = "unmatched"
+        elif adj and adj.state == "review":
+            self.state = "review"
+        elif adj and adj.state == "skipped":
+            self.state = "skipped"
+        else:
+            self.state = "recorded"
