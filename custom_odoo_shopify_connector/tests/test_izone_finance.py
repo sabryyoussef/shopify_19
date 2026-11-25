@@ -153,6 +153,7 @@ class IzoneFinanceCommon(TransactionCase):
             "shopify_order_id": "sid-%s" % ref,
             "shopify_instance_id": self.store.id,
             "client_order_ref": ref,
+            "currency_id": self.company.currency_id.id,
         }
         vals.update(extra)
         order = self.env["sale.order"].create(vals)
@@ -172,6 +173,7 @@ class IzoneFinanceCommon(TransactionCase):
         order.action_confirm()
         if invoice:
             move = order._create_invoices()
+            move.write({"currency_id": order.currency_id.id})
             move.action_post()
         return order
 
@@ -182,10 +184,12 @@ class IzoneFinanceCommon(TransactionCase):
 @tagged("post_install", "-at_install", "izone_finance")
 class TestIzonePaymobReconciliation(IzoneFinanceCommon):
     def _ingest(self, order_ref, txn_id, amount, fee=0.0, **kw):
+        order = self.env["sale.order"].search([("client_order_ref", "=", order_ref)], limit=1)
         vals = {
             "paymob_id": txn_id,
             "merchant_order_id": order_ref,
             "amount": amount,
+            "currency_id": (order.currency_id or self.company.currency_id).id,
             "fee_amount": fee,
             "success": True,
             "pending": False,

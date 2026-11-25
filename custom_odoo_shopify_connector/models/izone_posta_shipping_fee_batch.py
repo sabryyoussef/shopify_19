@@ -18,7 +18,13 @@ class ShopifyPostaShippingFeeBatch(models.Model):
     _order = "id desc"
 
     name = fields.Char(required=True)
-    idempotency_key = fields.Char(index=True, copy=False, readonly=True)
+    idempotency_key = fields.Char(
+        index=True,
+        copy=False,
+        readonly=True,
+        compute="_compute_idempotency_key",
+        store=True,
+    )
     settlement_ref = fields.Char(required=True, index=True)
     carrier = fields.Char(default="bosta", index=True)
     company_id = fields.Many2one(
@@ -106,26 +112,17 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         else:
             self.write({"state": "done", "message": False})
 
-    @api.model
-    def default_get(self, fields_list):
-        res = super().default_get(fields_list)
-        ref = (res.get("settlement_ref") or res.get("name") or "").strip()
-        if "idempotency_key" in fields_list and ref:
-            res["idempotency_key"] = core.make_idempotency_key("posta", "settlement", ref)
-        return res
-
-    @api.onchange("settlement_ref", "name")
-    def _onchange_settlement_ref_idempotency(self):
-        ref = (self.settlement_ref or self.name or "").strip()
-        if ref:
-            self.idempotency_key = core.make_idempotency_key("posta", "settlement", ref)
+    @api.depends("settlement_ref", "name")
+    def _compute_idempotency_key(self):
+        for batch in self:
+            ref = (batch.settlement_ref or batch.name or "manual").strip()
+            batch.idempotency_key = core.make_idempotency_key("posta", "settlement", ref)
 
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
-            if not vals.get("idempotency_key"):
-                ref = (vals.get("settlement_ref") or vals.get("name") or "manual").strip()
-                vals["idempotency_key"] = core.make_idempotency_key("posta", "settlement", ref)
+            if not vals.get("settlement_ref") and vals.get("name"):
+                vals["settlement_ref"] = vals["name"]
         return super().create(vals_list)
 
     @api.constrains("idempotency_key")

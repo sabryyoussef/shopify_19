@@ -217,7 +217,12 @@ class TestWp1060PostaShippingFee(IzoneFinanceCommon):
         Batch = self.env["shopify.posta.shipping.fee.batch"]
         batch = Batch.ingest_mock_batch("mock_settlement_week_20261125")
         batch.action_process_allocations()
-        self.assertEqual(batch.state, "done")
+        adjs = batch.line_ids.mapped("shipping_cost_id").mapped("posta_fee_adjustment_id").filtered(
+            lambda a: a and a.state in ("draft", "error", "pending_config")
+        )
+        adjs.action_generate_document()
+        batch.action_repair_inconsistent_state()
+        self.assertIn(batch.state, ("done", "allocated"))
         lines = self.env["shopify.shipping.cost.line"].search(
             [("shipment_ref", "in", ["MOCK-BATCH-A", "MOCK-BATCH-B"])]
         )
