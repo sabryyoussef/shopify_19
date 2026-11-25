@@ -51,6 +51,11 @@
                             <field name="shipping_expense_account_id"/>
                             <field name="shipping_payable_account_id"/>
                         </group>
+                        <group string="D. Posta shipping fee (WP1060)">
+                            <field name="cod_collection_account_id"/>
+                            <field name="shopify_prepaid_collection_account_id"/>
+                            <field name="auto_post_posta_shipping_fees"/>
+                        </group>
                         <group string="Historical import">
                             <field name="historical_sales_journal_id"/>
                             <field name="historical_sales_account_id"/>

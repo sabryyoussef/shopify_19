@@ -232,13 +232,23 @@ def match_order_candidates(refs, order_index):
 
 CAT_PAYMOB_DISCOUNT = "paymob_discount"  # A
 CAT_PAYMOB_COMMISSION = "paymob_commission"  # B
-CAT_SHIPPING_DIFF = "shipping_diff"  # C (Bosta / carrier)
+CAT_SHIPPING_DIFF = "shipping_diff"  # C (Bosta / carrier variance only)
+CAT_POSTA_SHIPPING_FEE = "posta_shipping_fee"  # D — actual carrier fee deduction
 CAT_UNDELIVERED_SHIPPING = "undelivered_shipping"
+
+POSTA_DIR_EXPENSE = "posta_fee_expense"  # Scenario A — expense not previously recognized
+POSTA_DIR_ACCRUAL = "posta_fee_accrual"  # Scenario B — relieve shipping payable
+POSTA_DIR_SETTLED = "skip_settled"  # Scenario C — fee already netted in settlement
+
+POSTA_SCENARIO_EXPENSE_NEW = "expense_new"
+POSTA_SCENARIO_ACCRUED = "accrued"
+POSTA_SCENARIO_SETTLED = "settled"
 
 ADJUSTMENT_CATEGORIES = (
     CAT_PAYMOB_DISCOUNT,
     CAT_PAYMOB_COMMISSION,
     CAT_SHIPPING_DIFF,
+    CAT_POSTA_SHIPPING_FEE,
     CAT_UNDELIVERED_SHIPPING,
 )
 
@@ -476,6 +486,87 @@ def select_adjustments(
                 }
             )
     return result
+
+
+def resolve_posta_shipping_scenario(
+    *,
+    expense_accrued=False,
+    fee_already_settled=False,
+    scenario_hint=None,
+):
+    """Pick accounting scenario A/B/C for Posta / carrier actual fees."""
+    if fee_already_settled or scenario_hint == POSTA_SCENARIO_SETTLED:
+        return POSTA_SCENARIO_SETTLED
+    if expense_accrued or scenario_hint == POSTA_SCENARIO_ACCRUED:
+        return POSTA_SCENARIO_ACCRUED
+    if scenario_hint in (POSTA_SCENARIO_EXPENSE_NEW, POSTA_SCENARIO_ACCRUED, POSTA_SCENARIO_SETTLED):
+        return scenario_hint
+    return POSTA_SCENARIO_EXPENSE_NEW
+
+
+def select_posta_shipping_fee_adjustment(
+    *,
+    actual_fee,
+    scenario=None,
+    fee_already_settled=False,
+    expense_accrued=False,
+    gross_collected=None,
+    invoice_total=None,
+    rounding=DEFAULT_ROUNDING,
+):
+    """Build zero or one Posta shipping fee adjustment (not shipping variance).
+
+    Full carrier fees use ``posta_shipping_fee`` even when actual equals expected
+  shipping on the invoice (client 1000 / fee 50 / net 950 pattern).
+    """
+    fee = round_money(abs(to_float(actual_fee)), rounding)
+    if is_zero(fee, rounding):
+        return []
+    scenario = resolve_posta_shipping_scenario(
+        expense_accrued=expense_accrued,
+        fee_already_settled=fee_already_settled,
+        scenario_hint=scenario,
+    )
+    if scenario == POSTA_SCENARIO_SETTLED or fee_already_settled:
+        return [
+            {
+                "category": CAT_POSTA_SHIPPING_FEE,
+                "amount": fee,
+                "direction": POSTA_DIR_SETTLED,
+                "base": round_money(invoice_total, rounding) if invoice_total is not None else 0.0,
+                "actual": round_money(gross_collected, rounding) if gross_collected is not None else 0.0,
+                "scenario": scenario,
+            }
+        ]
+    direction = POSTA_DIR_ACCRUAL if scenario == POSTA_SCENARIO_ACCRUED else POSTA_DIR_EXPENSE
+    return [
+        {
+            "category": CAT_POSTA_SHIPPING_FEE,
+            "amount": fee,
+            "direction": direction,
+            "base": round_money(invoice_total, rounding) if invoice_total is not None else 0.0,
+            "actual": round_money(gross_collected, rounding) if gross_collected is not None else 0.0,
+            "scenario": scenario,
+        }
+    ]
+
+
+def posta_shipping_fee_entry_accounts(direction, finance_config, collection_account_id):
+    """Debit/credit accounts for scenarios A and B (pure ids)."""
+    finance_config = finance_config or {}
+    if direction == POSTA_DIR_SETTLED:
+        return None, None
+    if direction == POSTA_DIR_ACCRUAL:
+        debit = finance_config.get("shipping_payable_account_id")
+        credit = collection_account_id
+    elif direction == POSTA_DIR_EXPENSE:
+        debit = finance_config.get("shipping_expense_account_id")
+        credit = collection_account_id
+    else:
+        return None, None
+    if not debit or not credit:
+        return None, None
+    return int(debit), int(credit)
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="icp_izone_posta_shipping_fee_enabled" model="ir.config_parameter">
+        <field name="key">izone.posta_shipping_fee.enabled</field>
+        <field name="value">True</field>
+    </record>
+    <record id="icp_izone_posta_use_mock_fee_adapter" model="ir.config_parameter">
+        <field name="key">izone.posta_shipping_fee.use_mock_adapter</field>
+        <field name="value">True</field>
+    </record>
+</odoo>

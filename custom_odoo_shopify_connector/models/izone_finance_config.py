@@ -98,6 +98,22 @@ class ShopifyFinanceConfig(models.Model):
         "account.account",
         string="Carrier Payable / Clearing Account",
     )
+    # D — Posta / Bosta actual shipping fee (WP1060)
+    cod_collection_account_id = fields.Many2one(
+        "account.account",
+        string="COD Collection Account",
+        help="Clearing account credited when deducting carrier fees from COD collections.",
+    )
+    shopify_prepaid_collection_account_id = fields.Many2one(
+        "account.account",
+        string="Shopify Prepaid Clearing Account",
+        help="Account credited when deducting carrier fees from prepaid / online orders.",
+    )
+    auto_post_posta_shipping_fees = fields.Boolean(
+        string="Auto-post Posta Shipping Fees",
+        default=False,
+        help="When disabled (default), Posta shipping fee entries stay in draft for review.",
+    )
     # Undelivered orders
     undelivered_policy = fields.Selection(
         [

@@ -17,6 +17,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 from ..services import izone_finance_core as core
+from ..services import payment_account_resolver as pay_resolver
 
 _logger = logging.getLogger(__name__)
 
@@ -255,6 +256,12 @@ class ShopifyShippingCostLine(models.Model):
         index=True,
     )
     adjustment_id = fields.Many2one("shopify.financial.adjustment", readonly=True, copy=False)
+    posta_fee_adjustment_id = fields.Many2one(
+        "shopify.financial.adjustment",
+        string="Posta Fee Adjustment",
+        readonly=True,
+        copy=False,
+    )
     raw_payload = fields.Text()
     message = fields.Char()
 
@@ -336,6 +343,194 @@ class ShopifyShippingCostLine(models.Model):
             rec.expected_shipping = core.round_money(values.get("expected_fee"))
         rec._reconcile()
         return rec
+
+    @api.model
+    def _finance_config_as_dict(self, config):
+        if not config:
+            return {}
+        return {
+            "cod_collection_account_id": config.cod_collection_account_id.id or None,
+            "shopify_prepaid_collection_account_id": config.shopify_prepaid_collection_account_id.id
+            or None,
+            "paymob_clearing_account_id": config.paymob_clearing_account_id.id or None,
+            "shipping_expense_account_id": config.shipping_expense_account_id.id or None,
+            "shipping_payable_account_id": config.shipping_payable_account_id.id or None,
+        }
+
+    @api.model
+    def _payment_context_for_order(self, order):
+        config = self.env["shopify.finance.config"]._get_for_company(order.company_id)
+        Gateway = self.env["shopify.payment.gateway"].sudo()
+        gateway_rows = []
+        journal_default = None
+        if order.shopify_instance_id and order.shopify_payment_gateway:
+            gw = Gateway.search(
+                [
+                    ("instance_id", "=", order.shopify_instance_id.id),
+                    ("payment_code", "ilike", order.shopify_payment_gateway.strip()),
+                    ("active", "=", True),
+                ],
+                limit=1,
+            )
+            if not gw:
+                gw = Gateway.search(
+                    [
+                        ("instance_id", "=", order.shopify_instance_id.id),
+                        ("name", "ilike", order.shopify_payment_gateway.strip()),
+                        ("active", "=", True),
+                    ],
+                    limit=1,
+                )
+            if gw:
+                gateway_rows.append(
+                    {
+                        "gateway_type": gw.gateway_type,
+                        "payment_code": gw.payment_code,
+                    }
+                )
+                if gw.odoo_journal_id and gw.odoo_journal_id.default_account_id:
+                    journal_default = gw.odoo_journal_id.default_account_id.id
+        return pay_resolver.build_order_payment_context(
+            finance_config=self._finance_config_as_dict(config),
+            gateway_rows=gateway_rows,
+            shopify_gateway_name=order.shopify_payment_gateway,
+            gateway_default_account_id=journal_default,
+        )
+
+    @api.model
+    def record_posta_shipping_fee(self, values):
+        """Idempotently record an actual carrier fee (WP1060) and link a Posta fee adjustment."""
+        if not self.env["ir.config_parameter"].sudo().get_param(
+            "izone.posta_shipping_fee.enabled", "True"
+        ).lower() in ("1", "true", "yes"):
+            raise UserError(_("Posta shipping fee processing is disabled."))
+        shipment_ref = str(values.get("shipment_ref") or "").strip()
+        if not shipment_ref:
+            raise UserError(_("Shipment / tracking reference is required."))
+        carrier = str(values.get("carrier") or "bosta").strip().lower()
+        lock_key = "posta-fee:%s:%s" % (carrier, shipment_ref)
+        self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [lock_key])
+        key = core.make_idempotency_key("posta", "shipping_fee", carrier, shipment_ref)
+        rec = self.sudo().search([("idempotency_key", "=", key)], limit=1)
+        vals = {
+            "actual_shipping": core.round_money(values.get("actual_fee")),
+            "order_ref": values.get("order_ref") or False,
+            "statement_ref": values.get("statement_ref") or False,
+            "statement_date": core.parse_date(values.get("statement_date")) or False,
+            "raw_payload": json.dumps(values.get("raw") or {}, default=str)[:8000],
+        }
+        if rec:
+            if rec.posta_fee_adjustment_id and rec.posta_fee_adjustment_id.move_id:
+                return rec
+            rec.write(vals)
+        else:
+            vals.update(
+                {
+                    "name": "Posta fee %s %s" % (carrier.upper(), shipment_ref),
+                    "idempotency_key": key,
+                    "carrier": carrier,
+                    "shipment_ref": shipment_ref,
+                }
+            )
+            rec = self.sudo().create(vals)
+        if values.get("expected_fee") not in (None, ""):
+            rec.expected_shipping = core.round_money(values.get("expected_fee"))
+        rec._reconcile_posta_fee(
+            scenario_hint=values.get("scenario_hint"),
+            fee_already_settled=bool(values.get("fee_already_settled")),
+            expense_accrued=bool(values.get("expense_accrued")),
+            gross_collected=values.get("gross_collected"),
+        )
+        return rec
+
+    def _reconcile_posta_fee(
+        self,
+        scenario_hint=None,
+        fee_already_settled=False,
+        expense_accrued=False,
+        gross_collected=None,
+    ):
+        Adjustment = self.env["shopify.financial.adjustment"]
+        for rec in self:
+            if rec.posta_fee_adjustment_id and rec.posta_fee_adjustment_id.state == "done":
+                rec.state = "adjusted"
+                continue
+            order = rec.sale_order_id or rec._find_order(rec.shipment_ref, rec.order_ref)
+            if not order:
+                rec.write({"state": "unmatched", "message": _("No unique sale order for this shipment.")})
+                continue
+            pay_ctx = self._payment_context_for_order(order)
+            vals = {"sale_order_id": order.id, "currency_id": order.currency_id.id}
+            if not rec.expected_shipping:
+                vals["expected_shipping"] = self._expected_for_order(order)
+            rec.write(vals)
+            if pay_ctx["status"] == pay_resolver._RESOLUTION_REVIEW:
+                adjustment = Adjustment._upsert(
+                    {
+                        "name": _("Posta shipping fee %s") % rec.name,
+                        "idempotency_key": core.make_idempotency_key(
+                            "posta", "fee", rec.carrier, rec.shipment_ref
+                        ),
+                        "category": core.CAT_POSTA_SHIPPING_FEE,
+                        "direction": "review",
+                        "state": "review",
+                        "company_id": rec.company_id.id,
+                        "currency_id": rec.currency_id.id,
+                        "sale_order_id": order.id,
+                        "external_ref": rec.shipment_ref,
+                        "shipping_cost_id": rec.id,
+                        "amount": abs(rec.actual_shipping or 0.0),
+                        "message": _("Ambiguous payment method: %s") % pay_ctx.get("class_reason"),
+                    }
+                )
+                rec.write({"posta_fee_adjustment_id": adjustment.id, "state": "diff"})
+                continue
+            selected = core.select_posta_shipping_fee_adjustment(
+                actual_fee=rec.actual_shipping,
+                scenario=scenario_hint,
+                fee_already_settled=fee_already_settled,
+                expense_accrued=expense_accrued,
+                gross_collected=gross_collected,
+                invoice_total=sum(
+                    l.price_total for l in order.order_line if not l.display_type
+                ),
+            )
+            if not selected:
+                rec.write({"state": "no_diff", "message": False})
+                continue
+            item = selected[0]
+            state = "draft"
+            if item["direction"] == core.POSTA_DIR_SETTLED:
+                state = "skipped"
+            adjustment = Adjustment._upsert(
+                {
+                    "name": _("Posta shipping fee %s") % rec.name,
+                    "idempotency_key": core.make_idempotency_key(
+                        "posta", "fee", rec.carrier, rec.shipment_ref
+                    ),
+                    "category": core.CAT_POSTA_SHIPPING_FEE,
+                    "direction": item["direction"],
+                    "state": state,
+                    "company_id": rec.company_id.id,
+                    "currency_id": rec.currency_id.id,
+                    "sale_order_id": order.id,
+                    "external_ref": rec.shipment_ref,
+                    "shipping_cost_id": rec.id,
+                    "base_amount": item.get("base") or 0.0,
+                    "actual_amount": item.get("actual") or 0.0,
+                    "amount": item["amount"],
+                    "source_date": rec.statement_date or False,
+                    "message": pay_ctx.get("collection_reason"),
+                }
+            )
+            adjustment.with_context(izone_payment_context=pay_ctx)
+            rec.write(
+                {
+                    "posta_fee_adjustment_id": adjustment.id,
+                    "state": "adjusted" if adjustment.move_id else "diff",
+                    "message": False,
+                }
+            )
 
     def _reconcile(self):
         Adjustment = self.env["shopify.financial.adjustment"]

@@ -1,0 +1,52 @@
+{
+  "disclaimer": "WP1060 synthetic fixtures — not verified Bosta/Posta production API responses",
+  "scenarios": {
+    "cod_1000_fee_50_net_950": {
+      "shipment_ref": "MOCK-TRK-COD-1000",
+      "order_ref": "MOCK-SO-COD-1000",
+      "carrier": "bosta",
+      "invoice_total": 1000.0,
+      "cod_gross_collected": 1000.0,
+      "cod_net_collected": 950.0,
+      "actual_shipping_fee": 50.0,
+      "accounting_scenario": "expense_new",
+      "payment_method": "cod"
+    },
+    "shopify_prepaid_fee_50": {
+      "shipment_ref": "MOCK-TRK-PREPAID-50",
+      "order_ref": "MOCK-SO-PREPAID",
+      "carrier": "bosta",
+      "invoice_total": 1200.0,
+      "actual_shipping_fee": 50.0,
+      "accounting_scenario": "expense_new",
+      "payment_method": "shopify_prepaid"
+    },
+    "expense_accrued_scenario_b": {
+      "shipment_ref": "MOCK-TRK-ACCRUED",
+      "order_ref": "MOCK-SO-ACCRUED",
+      "actual_shipping_fee": 45.0,
+      "expense_accrued": true,
+      "accounting_scenario": "accrued"
+    },
+    "fee_already_settled_scenario_c": {
+      "shipment_ref": "MOCK-TRK-SETTLED",
+      "order_ref": "MOCK-SO-SETTLED",
+      "actual_shipping_fee": 50.0,
+      "fee_already_settled": true,
+      "accounting_scenario": "settled"
+    },
+    "multi_shipment_same_order": {
+      "shipment_ref": "MOCK-TRK-MULTI-2",
+      "order_ref": "MOCK-SO-MULTI",
+      "actual_shipping_fee": 30.0,
+      "accounting_scenario": "expense_new"
+    },
+    "returned_shipment_fee_correction": {
+      "shipment_ref": "MOCK-TRK-RETURN-REV",
+      "order_ref": "MOCK-SO-RETURN",
+      "actual_shipping_fee": -25.0,
+      "accounting_scenario": "expense_new",
+      "note": "correction uses negative fee — review in UI"
+    }
+  }
+}

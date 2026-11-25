@@ -18,6 +18,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 from ..services import izone_finance_core as core
+from ..services import payment_account_resolver as pay_resolver
 
 _logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ CATEGORY_SELECTION = [
     (core.CAT_PAYMOB_DISCOUNT, "A. Paymob campaign discount"),
     (core.CAT_PAYMOB_COMMISSION, "B. Paymob commission"),
     (core.CAT_SHIPPING_DIFF, "C. Carrier (Bosta) shipping fee difference"),
+    (core.CAT_POSTA_SHIPPING_FEE, "D. Posta / Bosta actual shipping fee"),
     (core.CAT_UNDELIVERED_SHIPPING, "Undelivered order shipping"),
 ]
 
@@ -187,6 +189,21 @@ class ShopifyFinancialAdjustment(models.Model):
             elif config and rec.category == core.CAT_PAYMOB_COMMISSION and rec.direction == "expense":
                 debit = config.paymob_commission_account_id
                 credit = config.paymob_clearing_account_id
+            elif config and rec.category == core.CAT_POSTA_SHIPPING_FEE:
+                if rec.direction == core.POSTA_DIR_ACCRUAL:
+                    debit = config.shipping_payable_account_id
+                elif rec.direction == core.POSTA_DIR_EXPENSE:
+                    debit = config.shipping_expense_account_id
+                if rec.sale_order_id and rec.direction in (
+                    core.POSTA_DIR_ACCRUAL,
+                    core.POSTA_DIR_EXPENSE,
+                ):
+                    pay_ctx = rec.env["shopify.shipping.cost.line"]._payment_context_for_order(
+                        rec.sale_order_id
+                    )
+                    account_id = pay_ctx.get("collection_account_id")
+                    if account_id:
+                        credit = rec.env["account.account"].browse(account_id)
             rec.proposed_debit_account_id = debit
             rec.proposed_credit_account_id = credit
 
@@ -264,6 +281,14 @@ class ShopifyFinancialAdjustment(models.Model):
             if rec.state not in ("draft", "pending_config", "error"):
                 continue
             rec._check_paymob_document()
+            if rec.category == core.CAT_POSTA_SHIPPING_FEE:
+                try:
+                    rec._check_posta_shipping_fee_document()
+                except UserError as err:
+                    if rec.state == "review":
+                        continue
+                    rec.write({"state": "error", "message": str(err)})
+                    continue
             existing = rec._existing_move_for_key()
             if existing:
                 rec.write(
@@ -284,6 +309,28 @@ class ShopifyFinancialAdjustment(models.Model):
                 _logger.exception("iZone adjustment %s failed", rec.idempotency_key)
                 rec.write({"state": "error", "message": str(err)})
         return True
+
+    def _check_posta_shipping_fee_document(self):
+        self.ensure_one()
+        if self.category != core.CAT_POSTA_SHIPPING_FEE:
+            return
+        if self.direction == "review":
+            return
+        self.env.cr.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s))",
+            ["posta-fee-adj:%s:%s" % (self.company_id.id, self.external_ref or self.idempotency_key)],
+        )
+        duplicates = self.search(
+            [
+                ("company_id", "=", self.company_id.id),
+                ("category", "=", core.CAT_POSTA_SHIPPING_FEE),
+                ("idempotency_key", "=", self.idempotency_key),
+                ("id", "!=", self.id),
+                ("move_id.state", "in", ["draft", "posted"]),
+            ]
+        )
+        if duplicates:
+            raise UserError(_("Duplicate Posta shipping fee adjustment; review existing entries."))
 
     def _check_paymob_document(self):
         """One active document per transaction/category, including legacy keys."""
@@ -390,6 +437,69 @@ class ShopifyFinancialAdjustment(models.Model):
                 _("Carrier shipping fee difference (%s)") % (self.external_ref or ""),
             )
             self._finish(move, post=config.auto_post_adjustments)
+        elif self.category == core.CAT_POSTA_SHIPPING_FEE:
+            if self.direction == core.POSTA_DIR_SETTLED:
+                self.write(
+                    {
+                        "state": "skipped",
+                        "message": _("Fee already deducted during settlement; no entry."),
+                    }
+                )
+                return
+            if self.direction == "review":
+                self.write({"state": "review", "message": self.message or _("Ambiguous payment.")})
+                return
+            order = self.sale_order_id
+            if not order:
+                self.write({"state": "error", "message": _("Sale order required for Posta fee.")})
+                return
+            pay_ctx = self.env["shopify.shipping.cost.line"]._payment_context_for_order(order)
+            if pay_ctx["status"] == pay_resolver._RESOLUTION_MISSING:
+                missing = pay_ctx.get("collection_reason", "collection account")
+                self.write(
+                    {
+                        "state": "pending_config",
+                        "message": _("Missing payment configuration (%s).") % missing,
+                    }
+                )
+                return
+            if pay_ctx["status"] == pay_resolver._RESOLUTION_REVIEW:
+                self.write(
+                    {
+                        "state": "review",
+                        "message": _("Ambiguous payment method (%s).") % pay_ctx.get("class_reason"),
+                    }
+                )
+                return
+            collection = self.env["account.account"].browse(pay_ctx["collection_account_id"])
+            if self.direction == core.POSTA_DIR_ACCRUAL:
+                if self._missing(
+                    config,
+                    ["adjustment_journal_id", "shipping_payable_account_id"],
+                ):
+                    return
+                debit = config.shipping_payable_account_id
+            elif self.direction == core.POSTA_DIR_EXPENSE:
+                if self._missing(
+                    config,
+                    ["adjustment_journal_id", "shipping_expense_account_id"],
+                ):
+                    return
+                debit = config.shipping_expense_account_id
+            else:
+                self.write({"state": "review", "message": _("Unknown Posta fee direction.")})
+                return
+            if not collection:
+                self.write({"state": "pending_config", "message": _("Collection account missing.")})
+                return
+            move = self._create_entry(
+                config.adjustment_journal_id,
+                debit,
+                collection,
+                _("Posta/Bosta shipping fee (%s)") % (self.external_ref or ""),
+            )
+            # Never auto-post Posta fees until finance approves (separate from Paymob autopost).
+            self._finish(move, post=bool(config.auto_post_posta_shipping_fees))
         elif self.category == core.CAT_UNDELIVERED_SHIPPING:
             if self.direction != core.POLICY_DRAFT_CREDIT_NOTE:
                 self.write({"state": "review", "message": self.message or _("Flagged for review (policy).")})
