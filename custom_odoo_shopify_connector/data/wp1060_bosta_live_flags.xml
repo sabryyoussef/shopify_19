@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Path to API key file on server only — never commit the key itself. -->
+    <record id="icp_izone_bosta_api_key_path" model="ir.config_parameter">
+        <field name="key">izone.bosta.api_key_path</field>
+        <field name="value">/etc/odoo/wp1060_secrets/bosta_api_key</field>
+    </record>
+  <record id="icp_izone_bosta_live_reads" model="ir.config_parameter">
+    <field name="key">izone.bosta.live_reads_enabled</field>
+    <field name="value">False</field>
+  </record>
+  <record id="icp_izone_bosta_api_base" model="ir.config_parameter">
+    <field name="key">izone.bosta.api_base_url</field>
+    <field name="value">https://app.bosta.co/api/v2</field>
+  </record>
+</odoo>

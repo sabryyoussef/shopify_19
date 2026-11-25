@@ -1,0 +1,21 @@
+{
+  "cashCycles": [
+    {
+      "label": "Sep 20 - Oct 01",
+      "cashCollected": 1000.0,
+      "bostaFees": 80.0
+    }
+  ],
+  "deliveries": [
+    {
+      "trackingNumber": "LIVE-TRK-001",
+      "cod": 500.0,
+      "shopifyInfo": {"orderNumber": "#9001#"}
+    },
+    {
+      "trackingNumber": "LIVE-TRK-002",
+      "cod": 500.0,
+      "shopifyInfo": {"orderNumber": "#9002#"}
+    }
+  ]
+}

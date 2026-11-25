@@ -180,24 +180,20 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         return True
 
     @api.model
-    def ingest_mock_batch(self, settlement_key):
-        from ..services.posta_shipping_fee_mock_adapter import get_settlement_batch, MOCK_ADAPTER_LABEL
-
-        payload = get_settlement_batch(settlement_key)
+    def _ingest_settlement_payload(self, payload, *, adapter_label):
         key = core.make_idempotency_key("posta", "settlement", payload["settlement_ref"])
         existing = self.sudo().search([("idempotency_key", "=", key)], limit=1)
         if existing and existing.state == "done":
             return existing
         vals = {
-            "name": _("Settlement %s") % payload["settlement_ref"],
+            "name": _("Settlement %s") % (payload.get("name") or payload["settlement_ref"]),
             "settlement_ref": payload["settlement_ref"],
-            "idempotency_key": key,
             "carrier": payload.get("carrier", "bosta"),
             "total_fees": core.round_money(payload.get("total_bosta_fees")),
             "total_cash_collected": core.round_money(payload.get("cash_collected")),
             "allocation_mode": payload.get("allocation_mode", batch_core.ALLOC_EXPLICIT),
-            "mock_adapter_label": MOCK_ADAPTER_LABEL,
-            "message": payload.get("disclaimer"),
+            "mock_adapter_label": adapter_label,
+            "message": payload.get("disclaimer") or payload.get("message"),
         }
         if existing:
             existing.write(vals)
@@ -225,13 +221,85 @@ class ShopifyPostaShippingFeeBatch(models.Model):
                         "allocated_fee": row["allocated_fee"],
                         "gross_collected": row.get("gross_collected"),
                         "net_collected": row.get("net_collected"),
-                        "scenario_hint": row.get("accounting_scenario"),
+                        "scenario_hint": row.get("accounting_scenario") or row.get("scenario_hint"),
                         "fee_already_settled": row.get("fee_already_settled", False),
                         "expense_accrued": row.get("expense_accrued", False),
                         "state": "pending",
                     }
                 )
         return batch
+
+    @api.model
+    def ingest_mock_batch(self, settlement_key):
+        from ..services.posta_shipping_fee_mock_adapter import get_settlement_batch, MOCK_ADAPTER_LABEL
+
+        payload = get_settlement_batch(settlement_key)
+        return self._ingest_settlement_payload(payload, adapter_label=MOCK_ADAPTER_LABEL)
+
+    @api.model
+    def ingest_live_cash_cycle(
+        self,
+        cycle_label,
+        *,
+        deliveries=None,
+        dry_run=False,
+        max_delivery_pages=3,
+    ):
+        """Import a Bosta cash-cycle as a settlement batch (read-only API; Odoo-side only)."""
+        from ..services.bosta_live_client import BostaLiveClient
+        from ..services.posta_shipping_fee_bosta_live_adapter import (
+            LIVE_ADAPTER_LABEL,
+            build_settlement_batch_payload,
+            list_cash_cycles,
+            normalize_cash_cycle_row,
+        )
+
+        client = BostaLiveClient.from_odoo_env(self.env)
+        cycles = list_cash_cycles(client, "2020-01-01", "2099-12-31")
+        match = next((c for c in cycles if (c.get("label") or "").strip() == (cycle_label or "").strip()), None)
+        if not match and cycles:
+            match = cycles[-1]
+        if not match:
+            raise UserError(_("No Bosta cash cycles returned for the requested window."))
+        rows = list(deliveries or [])
+        if not rows and max_delivery_pages:
+            for row in client.paginate_deliveries(limit=20, max_pages=max_delivery_pages):
+                rows.append(row)
+        payload = build_settlement_batch_payload(match, rows)
+        if dry_run:
+            preview = normalize_cash_cycle_row(match)
+            preview["shipment_count"] = len(payload.get("shipments") or [])
+            preview["dry_run"] = True
+            return preview
+        if (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("izone.posta_shipping_fee.use_mock_adapter", "True")
+            .lower()
+            in ("1", "true", "yes")
+        ):
+            raise UserError(
+                _("Disable mock adapter (izone.posta_shipping_fee.use_mock_adapter) before live ingest.")
+            )
+        return self._ingest_settlement_payload(payload, adapter_label=LIVE_ADAPTER_LABEL)
+
+    @api.model
+    def bosta_verify_readonly_auth(self):
+        """Return sanitized auth probe for admins (never includes the API key)."""
+        from ..services.bosta_live_client import BostaLiveClient
+
+        client = BostaLiveClient.from_odoo_env(self.env)
+        auth = client.verify_authentication()
+        cycles = client.get_cash_cycles("2020-01-01", "2099-12-31")
+        cycle_count = len(((cycles.get("data") or {}).get("cashCycles")) or [])
+        search = client.search_deliveries(page=1, limit=1)
+        delivery_count = len(((search.get("data") or {}).get("deliveries")) or [])
+        return {
+            "authentication": auth,
+            "cash_cycles_visible": cycle_count,
+            "deliveries_sample_count": delivery_count,
+            "read_only": True,
+        }
 
     def action_process_allocations(self):
         ShipCost = self.env["shopify.shipping.cost.line"].sudo()
