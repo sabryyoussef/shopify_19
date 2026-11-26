@@ -16,7 +16,7 @@ class TestWp1060Phase3BIntegrity(TestWp1060PostaShippingFee):
         adj.action_generate_document()
         self.assertTrue(adj.move_id)
         self.assertEqual(adj.move_id.state, "draft")
-        sync = line._align_posta_fee_to_allocation(60.0)
+        sync = line._align_posta_fee_to_allocation(60.0, settlement_ref="P3B-SET", batch_id=None)
         self.assertEqual(sync, "ok")
         self.assertEqual(adj.amount, 60.0)
         self.assertEqual(line.actual_shipping, 60.0)
@@ -30,7 +30,7 @@ class TestWp1060Phase3BIntegrity(TestWp1060PostaShippingFee):
         adj = line.posta_fee_adjustment_id
         adj.action_generate_document()
         adj.move_id.action_post()
-        sync = line._align_posta_fee_to_allocation(60.0)
+        sync = line._align_posta_fee_to_allocation(60.0, settlement_ref="P3B-SET", batch_id=None)
         self.assertEqual(sync, "posted_mismatch")
 
     def test_empty_batch_cannot_be_done(self):

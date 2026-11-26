@@ -301,6 +301,8 @@ class ShopifyFinancialAdjustment(models.Model):
         self.ensure_one()
         amount = core.round_money(abs(amount))
         move = self.move_id
+        if move and move.state == "posted":
+            raise UserError(_("Posted journal entries cannot be modified by settlement processing."))
         if not move or move.state != "draft":
             raise UserError(_("Only draft journal entries can be updated from allocation changes."))
         self.write({"amount": amount, "actual_amount": amount})

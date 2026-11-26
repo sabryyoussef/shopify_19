@@ -226,6 +226,12 @@ class ShopifyShippingCostLine(models.Model):
     shipment_ref = fields.Char(string="Shipment / Tracking Ref", required=True, index=True)
     order_ref = fields.Char(string="Order Reference")
     statement_ref = fields.Char()
+    posta_settlement_owner = fields.Char(
+        string="Posta settlement owner",
+        index=True,
+        copy=False,
+        help="Settlement that owns this Posta fee economic event (prevents cross-batch mutations).",
+    )
     statement_date = fields.Date()
     company_id = fields.Many2one(
         "res.company", required=True, default=lambda self: self.env.company, index=True
@@ -362,7 +368,24 @@ class ShopifyShippingCostLine(models.Model):
             "target": "current",
         }
 
+    def _raise_if_live_unverified_accounting_blocked(self):
+        Batch = self.env["shopify.posta.shipping.fee.batch"].sudo()
+        for rec in self.filtered("is_posta_fee_line"):
+            owner = (rec.posta_settlement_owner or rec.statement_ref or "").strip()
+            if not owner:
+                continue
+            batch = Batch.search([("settlement_ref", "=", owner)], limit=1)
+            if batch and batch._is_live_settlement_unverified():
+                raise UserError(
+                    _(
+                        "Accounting cannot be generated for shipment %(ship)s until "
+                        "settlement %(settlement)s is membership-verified."
+                    )
+                    % {"ship": rec.shipment_ref, "settlement": owner}
+                )
+
     def action_generate_posta_adjustment(self):
+        self._raise_if_live_unverified_accounting_blocked()
         candidates = self.mapped("posta_fee_adjustment_id").filtered(
             lambda a: a
             and not a.move_id
@@ -507,6 +530,38 @@ class ShopifyShippingCostLine(models.Model):
             gateway_default_account_id=journal_default,
         )
 
+    def _assert_posta_settlement_owner(self, settlement_ref, batch_id=None):
+        """Block cross-batch mutations on a shared shipment economic event."""
+        self.ensure_one()
+        settlement_ref = (settlement_ref or "").strip()
+        if not settlement_ref:
+            return
+        owner = (self.posta_settlement_owner or "").strip()
+        if owner and owner != settlement_ref:
+            raise UserError(
+                _(
+                    "Shipment %(ship)s is already owned by settlement %(owner)s. "
+                    "Remove it from the other batch or use an approved correction workflow."
+                )
+                % {"ship": self.shipment_ref, "owner": owner}
+            )
+        BatchLine = self.env["shopify.posta.shipping.fee.batch.line"].sudo()
+        domain = [
+            ("shipment_ref", "=", self.shipment_ref),
+            ("batch_id.settlement_ref", "!=", settlement_ref),
+            ("batch_id.state", "in", ("processing", "allocated", "done", "review")),
+        ]
+        if batch_id:
+            domain.append(("batch_id", "!=", batch_id))
+        if BatchLine.search_count(domain):
+            other = BatchLine.search(domain, limit=1).batch_id.settlement_ref
+            raise UserError(
+                _(
+                    "Shipment %(ship)s is already allocated under settlement %(other)s."
+                )
+                % {"ship": self.shipment_ref, "other": other}
+            )
+
     @api.model
     def record_posta_shipping_fee(self, values):
         """Idempotently record an actual carrier fee (WP1060) and link a Posta fee adjustment."""
@@ -518,14 +573,18 @@ class ShopifyShippingCostLine(models.Model):
         if not shipment_ref:
             raise UserError(_("Shipment / tracking reference is required."))
         carrier = str(values.get("carrier") or "bosta").strip().lower()
+        settlement_ref = (values.get("statement_ref") or "").strip()
+        batch_id = values.get("batch_id")
         lock_key = "posta-fee:%s:%s" % (carrier, shipment_ref)
         self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [lock_key])
         key = core.make_idempotency_key("posta", "shipping_fee", carrier, shipment_ref)
         rec = self.sudo().search([("idempotency_key", "=", key)], limit=1)
+        if rec and settlement_ref:
+            rec._assert_posta_settlement_owner(settlement_ref, batch_id=batch_id)
         vals = {
             "actual_shipping": core.round_money(values.get("actual_fee")),
             "order_ref": values.get("order_ref") or False,
-            "statement_ref": values.get("statement_ref") or False,
+            "statement_ref": settlement_ref or False,
             "statement_date": core.parse_date(values.get("statement_date")) or False,
             "posta_gross_collected": core.round_money(values.get("gross_collected"))
             if values.get("gross_collected") not in (None, "")
@@ -547,6 +606,10 @@ class ShopifyShippingCostLine(models.Model):
                 }
             )
             rec = self.sudo().create(vals)
+        if settlement_ref and not rec.posta_settlement_owner:
+            rec.write({"posta_settlement_owner": settlement_ref})
+        elif settlement_ref:
+            rec._assert_posta_settlement_owner(settlement_ref, batch_id=batch_id)
         if values.get("expected_fee") not in (None, ""):
             rec.expected_shipping = core.round_money(values.get("expected_fee"))
         rec._reconcile_posta_fee(
@@ -557,13 +620,22 @@ class ShopifyShippingCostLine(models.Model):
         )
         return rec
 
-    def _align_posta_fee_to_allocation(self, allocated_fee):
-        """Match cost line, adjustment and draft JE to batch allocation."""
+    def _align_posta_fee_to_allocation(self, allocated_fee, settlement_ref=None, batch_id=None):
+        """Match cost line, adjustment and draft JE to batch allocation (same settlement only)."""
         self.ensure_one()
         target = core.round_money(allocated_fee)
+        settlement_ref = (settlement_ref or self.statement_ref or "").strip()
+        if not settlement_ref:
+            return "ownership_conflict"
+        try:
+            self._assert_posta_settlement_owner(settlement_ref, batch_id=batch_id)
+        except UserError:
+            return "ownership_conflict"
+        if self.posta_settlement_owner and self.posta_settlement_owner != settlement_ref:
+            return "ownership_conflict"
         if core.is_zero(target):
             return "ok"
-        self.write({"actual_shipping": target})
+        self.write({"actual_shipping": target, "statement_ref": settlement_ref})
         adj = self.posta_fee_adjustment_id
         if not adj:
             return "ok"

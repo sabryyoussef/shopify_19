@@ -424,6 +424,39 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             "read_only": True,
         }
 
+    def _is_live_settlement_unverified(self):
+        self.ensure_one()
+        label = (self.mock_adapter_label or "").upper()
+        return "LIVE" in label and not self.membership_verified
+
+    def _validate_settlement_before_process(self):
+        self.ensure_one()
+        if not self.line_ids:
+            raise UserError(_("Add shipment lines before processing this settlement."))
+        if self._is_live_settlement_unverified():
+            raise UserError(
+                _(
+                    "This Bosta cash cycle has not been membership-verified. "
+                    "Import a verified settlement report or match shipments manually before processing."
+                )
+            )
+        ShipCost = self.env["shopify.shipping.cost.line"].sudo()
+        refs = self.line_ids.mapped("shipment_ref")
+        if len(refs) != len(set(refs)):
+            raise UserError(_("Duplicate shipment lines are not allowed in one settlement batch."))
+        alloc_sum = core.round_money(sum(self.line_ids.mapped("allocated_fee")))
+        if not core.is_zero(alloc_sum - core.round_money(self.total_fees or 0)):
+            raise UserError(
+                _(
+                    "Allocated fees (%(alloc)s) must equal the settlement total (%(total)s) before processing."
+                )
+                % {"alloc": alloc_sum, "total": self.total_fees}
+            )
+        for line in self.line_ids:
+            existing = ShipCost._posta_fee_line_for_shipment(self.carrier, line.shipment_ref)
+            if existing:
+                existing._assert_posta_settlement_owner(self.settlement_ref, batch_id=self.id)
+
     def action_process_allocations(self):
         ShipCost = self.env["shopify.shipping.cost.line"].sudo()
         for batch in self:
@@ -433,18 +466,26 @@ class ShopifyPostaShippingFeeBatch(models.Model):
                 "SELECT pg_advisory_xact_lock(hashtext(%s))",
                 ["posta-settlement:%s" % batch.settlement_ref],
             )
-            batch.state = "processing"
             errors = []
-            for line in batch.line_ids:
-                try:
-                    line._process_allocation(ShipCost, batch)
-                except UserError as err:
-                    line.write({"state": "error", "message": str(err)})
-                    errors.append(str(err))
-                except Exception as err:  # pragma: no cover
-                    _logger.exception("Batch line %s failed", line.shipment_ref)
-                    line.write({"state": "error", "message": str(err)})
-                    errors.append(str(err))
+            try:
+                with self.env.cr.savepoint():
+                    batch._validate_settlement_before_process()
+                    batch.write({"state": "processing", "message": False})
+                    for line in batch.line_ids:
+                        try:
+                            line._process_allocation(ShipCost, batch)
+                        except UserError as err:
+                            line.write({"state": "error", "message": str(err)})
+                            errors.append(str(err))
+                        except Exception as err:  # pragma: no cover
+                            _logger.exception("Batch line %s failed", line.shipment_ref)
+                            line.write({"state": "error", "message": str(err)})
+                            errors.append(str(err))
+                    if errors:
+                        raise UserError("; ".join(errors[:3]))
+            except UserError as err:
+                batch.write({"state": "review", "message": str(err)})
+                continue
             batch._finalize_after_processing(errors)
         return True
 
@@ -506,10 +547,27 @@ class ShopifyPostaShippingFeeBatchLine(models.Model):
                     "batch_id": batch.id,
                     "mock_adapter": batch.mock_adapter_label,
                 },
+                "batch_id": batch.id,
             }
         )
         self.shipping_cost_id = cost.id
-        sync = cost._align_posta_fee_to_allocation(self.allocated_fee)
+        sync = cost._align_posta_fee_to_allocation(
+            self.allocated_fee,
+            settlement_ref=batch.settlement_ref,
+            batch_id=batch.id,
+        )
+        if sync == "ownership_conflict":
+            self.write(
+                {
+                    "state": "review",
+                    "message": _(
+                        "This shipment belongs to another settlement; processing was rolled back for this line."
+                    ),
+                }
+            )
+            raise UserError(
+                _("Shipment %s is owned by another settlement.") % self.shipment_ref
+            )
         if sync == "posted_mismatch":
             self.write(
                 {
