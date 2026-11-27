@@ -284,6 +284,11 @@ class ShopifyShippingCostLine(models.Model):
         store=True,
     )
     is_posta_fee_line = fields.Boolean(compute="_compute_posta_display", store=True)
+    posta_can_generate_entry = fields.Boolean(
+        compute="_compute_posta_can_generate",
+        store=True,
+        string="Can generate journal entry",
+    )
     invoice_id = fields.Many2one(
         "account.move", string="Customer Invoice", compute="_compute_posta_display", store=True
     )
@@ -347,6 +352,24 @@ class ShopifyShippingCostLine(models.Model):
                     rec.posta_recon_status = "open"
             else:
                 rec.posta_recon_status = "open"
+
+    @api.depends(
+        "is_posta_fee_line",
+        "posta_recon_status",
+        "posta_fee_adjustment_id",
+        "posta_fee_adjustment_id.move_id",
+        "posta_fee_adjustment_id.state",
+    )
+    def _compute_posta_can_generate(self):
+        for rec in self:
+            adj = rec.posta_fee_adjustment_id
+            rec.posta_can_generate_entry = bool(
+                rec.is_posta_fee_line
+                and rec.posta_recon_status == "open"
+                and adj
+                and not adj.move_id
+                and adj.state not in ("skipped", "review")
+            )
 
     def action_retry_posta_fee(self):
         for rec in self:

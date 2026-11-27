@@ -287,7 +287,8 @@
                 <button name="action_reconcile" type="object" string="Reconcile" icon="fa-refresh"
                         invisible="state == 'adjusted' or is_posta_fee_line"/>
                 <button name="action_generate_adjustment" type="object" string="Generate" icon="fa-file-text-o"
-                        invisible="state != 'diff'" groups="account.group_account_invoice"/>
+                        invisible="state != 'diff' or is_posta_fee_line or adjustment_id"
+                        groups="account.group_account_invoice"/>
             </list>
         </field>
     </record>

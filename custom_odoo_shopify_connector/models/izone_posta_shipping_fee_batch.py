@@ -68,6 +68,19 @@ class ShopifyPostaShippingFeeBatch(models.Model):
     )
     message = fields.Text()
     mock_adapter_label = fields.Char(readonly=True)
+    settlement_source = fields.Selection(
+        [
+            ("manual_ui", "Manual (UI)"),
+            ("synthetic_mock", "Synthetic mock QA"),
+            ("imported_verified", "Imported settlement report"),
+            ("live_bosta", "Live Bosta cash cycle"),
+        ],
+        default="manual_ui",
+        required=True,
+        index=True,
+        readonly=True,
+        help="How this settlement was created; controls membership verification rules.",
+    )
     membership_verified = fields.Boolean(
         default=False,
         help="True when shipment lines are explicitly tied to this settlement (mock fixture or imported report).",
@@ -96,15 +109,17 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         "line_ids.shipping_cost_id.posta_fee_adjustment_id.amount",
         "total_fees",
         "membership_verified",
+        "settlement_source",
         "state",
     )
     def _compute_accounting_state(self):
         for batch in self:
             if batch.state in ("draft", "error", "processing"):
                 batch.accounting_state = "n/a"
-                continue
-            pending = batch._allocation_accounting_pending()
-            batch.accounting_state = "pending" if pending else "complete"
+            elif batch.state != "done" or batch._allocation_accounting_pending():
+                batch.accounting_state = "pending"
+            else:
+                batch.accounting_state = "complete"
 
     def _accounting_integrity_messages(self):
         self.ensure_one()
@@ -115,11 +130,7 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             msgs.append(_("One or more shipments could not be matched to a sale order."))
         if self.line_ids.filtered(lambda l: l.state in ("error", "review")):
             msgs.append(_("Shipment lines need review before accounting can complete."))
-        if (
-            self.mock_adapter_label
-            and "LIVE" in (self.mock_adapter_label or "")
-            and not self.membership_verified
-        ):
+        if self._is_live_settlement_unverified():
             msgs.append(
                 _(
                     "Bosta has not confirmed which shipments belong to this cash cycle. "
@@ -234,12 +245,116 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             ref = (batch.settlement_ref or batch.name or "manual").strip()
             batch.idempotency_key = core.make_idempotency_key("posta", "settlement", ref)
 
+    @staticmethod
+    def _settlement_source_from_adapter(adapter_label):
+        label = (adapter_label or "").upper()
+        if "LIVE" in label:
+            return "live_bosta"
+        if "MOCK" in label:
+            return "synthetic_mock"
+        return "manual_ui"
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if not vals.get("settlement_ref") and vals.get("name"):
                 vals["settlement_ref"] = vals["name"]
+            vals.setdefault("settlement_source", "manual_ui")
+            if vals.get("settlement_source") == "manual_ui" and "membership_verified" not in vals:
+                vals["membership_verified"] = True
         return super().create(vals_list)
+
+    def write(self, vals):
+        if "settlement_source" in vals:
+            for batch in self:
+                old = batch.settlement_source
+                new = vals["settlement_source"]
+                if old and new != old:
+                    allowed_import = (
+                        self.env.context.get("posta_verified_import")
+                        and old == "live_bosta"
+                        and new == "imported_verified"
+                    )
+                    if not allowed_import and old in ("live_bosta", "imported_verified"):
+                        raise UserError(
+                            _("Settlement source cannot be changed from %(old)s to %(new)s.")
+                            % {"old": old, "new": new}
+                        )
+        if vals.get("membership_verified") and not self.env.context.get(
+            "posta_verified_import"
+        ):
+            for batch in self:
+                source = vals.get("settlement_source") or batch.settlement_source
+                if source == "live_bosta":
+                    raise UserError(
+                        _(
+                            "Use “Import verified settlement report” to confirm Bosta shipment membership."
+                        )
+                    )
+        return super().write(vals)
+
+    def action_open_import_verified_report(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Import verified settlement report"),
+            "res_model": "shopify.posta.settlement.import.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_batch_id": self.id},
+        }
+
+    def apply_verified_settlement_report(self, report_payload):
+        """Apply authoritative carrier shipment membership (not inferred from COD/dates)."""
+        self.ensure_one()
+        ref = (report_payload.get("settlement_ref") or "").strip()
+        if ref and ref != (self.settlement_ref or "").strip():
+            raise UserError(
+                _("Report settlement %(report)s does not match batch %(batch)s.")
+                % {"report": ref, "batch": self.settlement_ref}
+            )
+        shipments = report_payload.get("shipments") or []
+        if not shipments:
+            raise UserError(_("The settlement report must list at least one shipment."))
+        alloc_sum = core.round_money(
+            sum(core.round_money(s.get("allocated_fee") or 0) for s in shipments)
+        )
+        if not core.is_zero(alloc_sum - core.round_money(self.total_fees or 0)):
+            raise UserError(
+                _(
+                    "Report allocated total (%(report)s) must match settlement total (%(batch)s)."
+                )
+                % {"report": alloc_sum, "batch": self.total_fees}
+            )
+        BatchLine = self.env["shopify.posta.shipping.fee.batch.line"]
+        self.line_ids.unlink()
+        for row in shipments:
+            ship_ref = str(row.get("shipment_ref") or "").strip()
+            if not ship_ref:
+                raise UserError(_("Each shipment row needs a shipment reference."))
+            BatchLine.create(
+                {
+                    "batch_id": self.id,
+                    "shipment_ref": ship_ref,
+                    "order_ref": row.get("order_ref"),
+                    "allocated_fee": core.round_money(row.get("allocated_fee")),
+                    "gross_collected": row.get("gross_collected"),
+                    "net_collected": row.get("net_collected"),
+                    "scenario_hint": row.get("scenario_hint"),
+                    "fee_already_settled": bool(row.get("fee_already_settled")),
+                    "expense_accrued": bool(row.get("expense_accrued")),
+                    "state": "pending",
+                }
+            )
+        self.with_context(posta_verified_import=True).write(
+            {
+                "membership_verified": True,
+                "settlement_source": "imported_verified",
+                "message": False,
+                "state": "draft",
+            }
+        )
+        return True
 
     @api.constrains("idempotency_key")
     def _check_idempotency_key(self):
@@ -300,6 +415,7 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             return existing
         if payload.get("membership_verified") is None and "MOCK" in (adapter_label or ""):
             payload = dict(payload, membership_verified=True)
+        source = self._settlement_source_from_adapter(adapter_label)
         vals = {
             "name": _("Settlement %s") % (payload.get("name") or payload["settlement_ref"]),
             "settlement_ref": payload["settlement_ref"],
@@ -308,6 +424,7 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             "total_cash_collected": core.round_money(payload.get("cash_collected")),
             "allocation_mode": payload.get("allocation_mode", batch_core.ALLOC_EXPLICIT),
             "mock_adapter_label": adapter_label,
+            "settlement_source": source,
             "provider_total_fees": core.round_money(payload.get("total_bosta_fees")),
             "membership_verified": bool(payload.get("membership_verified")),
             "message": payload.get("disclaimer") or payload.get("message"),
@@ -426,6 +543,8 @@ class ShopifyPostaShippingFeeBatch(models.Model):
 
     def _is_live_settlement_unverified(self):
         self.ensure_one()
+        if self.settlement_source == "live_bosta":
+            return not self.membership_verified
         label = (self.mock_adapter_label or "").upper()
         return "LIVE" in label and not self.membership_verified
 

@@ -14,6 +14,8 @@
                             invisible="state != 'draft' or allocation_mode == 'explicit'"/>
                     <button name="action_repair_inconsistent_state" type="object" string="Repair lifecycle"
                             invisible="state not in ('allocated','done','review')"/>
+                    <button name="action_open_import_verified_report" type="object" string="Import verified report"
+                            invisible="settlement_source != 'live_bosta' or membership_verified"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,processing,allocated,done"/>
                 </header>
                 <sheet>
@@ -30,6 +32,7 @@
                         <field name="total_fees"/>
                         <field name="total_cash_collected"/>
                         <field name="rounding_delta" readonly="1"/>
+                        <field name="settlement_source" readonly="1"/>
                         <field name="mock_adapter_label" readonly="1"/>
                         <field name="membership_verified" readonly="1"/>
                         <field name="provider_total_fees" readonly="1"/>
@@ -88,8 +91,9 @@
                 <button name="action_retry_posta_fee" type="object" string="Retry" icon="fa-refresh"/>
                 <button name="action_open_posta_adjustment" type="object" string="Adjustment" icon="fa-balance-scale"
                         invisible="not posta_fee_adjustment_id"/>
+                <field name="posta_can_generate_entry" column_invisible="1"/>
                 <button name="action_generate_posta_adjustment" type="object" string="Generate entry"
-                        invisible="posta_recon_status != 'open'"/>
+                        invisible="not posta_can_generate_entry"/>
             </list>
         </field>
     </record>

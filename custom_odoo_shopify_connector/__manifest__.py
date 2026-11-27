@@ -1,6 +1,6 @@
 {
     "name": "Shopify Connector free trail version",
-    "version": "19.0.1.9.43",
+    "version": "19.0.1.9.44",
     "summary": "Integrate Odoo with Shopify to sync products, customers, orders, and inventory.",
     "description": """
 Shopify Connector for Odoo
@@ -97,6 +97,7 @@ Features:
         "data/izone_finance_cron.xml",
         "views/izone_finance_views.xml",
         "views/izone_posta_fee_batch_views.xml",
+        "views/izone_posta_settlement_import_wizard.xml",
         "views/shopify_paymob_payout_views.xml",
         "views/shopify_stock_wizard.xml",
 

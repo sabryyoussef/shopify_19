@@ -696,6 +696,18 @@ class ShopifyFinancialAdjustment(models.Model):
                 % (move.display_name, _("posted") if posted else _("draft")),
             }
         )
+        if self.category == "posta_shipping_fee":
+            costs = self.env["shopify.shipping.cost.line"].sudo().search(
+                [("posta_fee_adjustment_id", "in", self.ids)]
+            )
+            costs.write({"message": False})
+            Batch = self.env["shopify.posta.shipping.fee.batch"].sudo()
+            for cost in costs:
+                owner = (cost.posta_settlement_owner or cost.statement_ref or "").strip()
+                if owner:
+                    batch = Batch.search([("settlement_ref", "=", owner)], limit=1)
+                    if batch:
+                        batch._auto_reconcile_batch_state()
         if self.sale_order_id:
             self.sale_order_id.message_post(
                 body=_("iZone reconciliation document %(doc)s generated for %(name)s.")

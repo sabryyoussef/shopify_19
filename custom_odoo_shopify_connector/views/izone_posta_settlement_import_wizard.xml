@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_posta_settlement_import_wizard_form" model="ir.ui.view">
+        <field name="name">shopify.posta.settlement.import.wizard.form</field>
+        <field name="model">shopify.posta.settlement.import.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Import verified settlement report">
+                <group>
+                    <field name="batch_id" readonly="1"/>
+                    <field name="report_json" widget="text" placeholder='{"settlement_ref": "...", "shipments": [{"shipment_ref": "...", "allocated_fee": 50}]}'/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Apply report" class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
