@@ -106,7 +106,7 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
 
     @api.model
     def _domain_carrier_costs_pending(self, company_id):
-        """Legacy carrier diff lines and Posta fee lines still needing reconciliation."""
+        """Open carrier differences — exclude posted / skipped Posta fee lines."""
         return [
             ("company_id", "=", company_id),
             "|",
@@ -114,8 +114,10 @@ class IzoneBostaOperationsDashboard(models.TransientModel):
             ("is_posta_fee_line", "=", False),
             ("state", "in", ("draft", "diff")),
             "&",
+            "&",
             ("is_posta_fee_line", "=", True),
             ("state", "=", "diff"),
+            ("posta_recon_status", "in", ("open", "review", "unmatched")),
         ]
 
     @api.model

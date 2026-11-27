@@ -333,6 +333,36 @@ class ShopifyFinancialAdjustment(models.Model):
                 updated += 1
         return updated
 
+    def _sync_message_with_move(self):
+        Ship = self.env["shopify.shipping.cost.line"].sudo()
+        Batch = self.env["shopify.posta.shipping.fee.batch"].sudo()
+        for adj in self.filtered("move_id"):
+            move = adj.move_id
+            if move.state == "posted":
+                adj.write(
+                    {
+                        "message": _("Journal entry %(name)s posted.")
+                        % {"name": move.display_name},
+                    }
+                )
+            elif move.state == "draft":
+                adj.write(
+                    {
+                        "message": _("Journal entry %(name)s saved as draft.")
+                        % {"name": move.display_name},
+                    }
+                )
+            if adj.category == "posta_shipping_fee":
+                costs = Ship.search([("posta_fee_adjustment_id", "=", adj.id)])
+                costs.write({"message": False})
+                if move.state == "posted":
+                    costs.write({"state": "adjusted"})
+                owners = costs.mapped(lambda c: (c.posta_settlement_owner or c.statement_ref or "").strip())
+                for owner in {o for o in owners if o}:
+                    batch = Batch.search([("settlement_ref", "=", owner)], limit=1)
+                    if batch:
+                        batch.try_auto_close_from_accounting()
+
     def action_repair_done_without_move(self):
         repaired = self.filtered(lambda r: r.state == "done" and not r.move_id)
         repaired.write({"state": "draft", "message": _("Recovered: document was missing.")})
@@ -688,26 +718,8 @@ class ShopifyFinancialAdjustment(models.Model):
                     }
                 )
                 return
-        self.write(
-            {
-                "move_id": move.id,
-                "state": "done",
-                "message": _("Document %s generated (%s).")
-                % (move.display_name, _("posted") if posted else _("draft")),
-            }
-        )
-        if self.category == "posta_shipping_fee":
-            costs = self.env["shopify.shipping.cost.line"].sudo().search(
-                [("posta_fee_adjustment_id", "in", self.ids)]
-            )
-            costs.write({"message": False})
-            Batch = self.env["shopify.posta.shipping.fee.batch"].sudo()
-            for cost in costs:
-                owner = (cost.posta_settlement_owner or cost.statement_ref or "").strip()
-                if owner:
-                    batch = Batch.search([("settlement_ref", "=", owner)], limit=1)
-                    if batch:
-                        batch._auto_reconcile_batch_state()
+        self.write({"move_id": move.id, "state": "done"})
+        self._sync_message_with_move()
         if self.sale_order_id:
             self.sale_order_id.message_post(
                 body=_("iZone reconciliation document %(doc)s generated for %(name)s.")

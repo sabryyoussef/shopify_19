@@ -763,6 +763,10 @@ class ShopifyShippingCostLine(models.Model):
             elif item["direction"] == "review":
                 state = "review"
             msg = item.get("message") or pay_ctx.get("collection_reason")
+            if msg == core.POSTA_NEGATIVE_FEE_MESSAGE:
+                msg = _(core.POSTA_NEGATIVE_FEE_MESSAGE)
+            elif msg == "negative_fee_correction":
+                msg = _(core.POSTA_NEGATIVE_FEE_MESSAGE)
             if state == "skipped":
                 msg = False
             adjustment = Adjustment._upsert(

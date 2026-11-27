@@ -211,6 +211,21 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         self.ensure_one()
         return bool(self._accounting_integrity_messages())
 
+    def _integrity_requires_review(self, issues):
+        markers = (
+            "does not match",
+            "do not equal",
+            "not equal",
+            "membership",
+            "another settlement",
+            "need review",
+            "no shipment",
+            "could not be matched",
+            "finance correction",
+        )
+        low = " ".join(issues).lower()
+        return any(m in low for m in markers)
+
     def _auto_reconcile_batch_state(self):
         self.ensure_one()
         issues = self._accounting_integrity_messages()
@@ -223,7 +238,9 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             )
             return
         if issues:
-            if self.line_ids.filtered(lambda l: l.state in ("review", "unmatched", "error")):
+            if self._integrity_requires_review(issues) or self.line_ids.filtered(
+                lambda l: l.state in ("review", "unmatched", "error")
+            ):
                 self.write({"state": "review", "message": "; ".join(issues[:3])})
             else:
                 self.write({"state": "allocated", "message": "; ".join(issues[:3])})
@@ -231,6 +248,45 @@ class ShopifyPostaShippingFeeBatch(models.Model):
             self.write({"state": "allocated", "message": False})
         else:
             self.write({"state": "done", "message": False})
+
+    def _lifecycle_state_inconsistent(self):
+        """True when operational state disagrees with accounting evidence (Repair is for this)."""
+        self.ensure_one()
+        if self.state in ("draft", "processing", "error"):
+            return False
+        if not self.line_ids:
+            return self.state != "review"
+        pending = self._allocation_accounting_pending()
+        if self.state == "done":
+            return pending
+        return not pending and self.state in ("allocated", "review")
+
+    show_repair_lifecycle = fields.Boolean(
+        compute="_compute_show_repair_lifecycle",
+    )
+
+    @api.depends(
+        "state",
+        "line_ids.state",
+        "line_ids.shipping_cost_id",
+        "line_ids.shipping_cost_id.posta_fee_adjustment_id",
+        "line_ids.shipping_cost_id.posta_fee_adjustment_id.move_id",
+        "line_ids.allocated_fee",
+        "total_fees",
+        "membership_verified",
+    )
+    def _compute_show_repair_lifecycle(self):
+        for batch in self:
+            batch.show_repair_lifecycle = batch._lifecycle_state_inconsistent()
+
+    def try_auto_close_from_accounting(self):
+        """Called after posting; does not override conflicted batches."""
+        for batch in self:
+            if batch.state in ("draft", "processing", "error"):
+                continue
+            if batch._integrity_requires_review(batch._accounting_integrity_messages()):
+                continue
+            batch._auto_reconcile_batch_state()
 
     def _finalize_after_processing(self, errors):
         self.ensure_one()
@@ -316,6 +372,11 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         shipments = report_payload.get("shipments") or []
         if not shipments:
             raise UserError(_("The settlement report must list at least one shipment."))
+        ship_refs = [str(row.get("shipment_ref") or "").strip() for row in shipments]
+        if any(not ref for ref in ship_refs):
+            raise UserError(_("Each shipment row needs a shipment reference."))
+        if len(ship_refs) != len(set(ship_refs)):
+            raise UserError(_("Duplicate shipment references are not allowed in the report."))
         alloc_sum = core.round_money(
             sum(core.round_money(s.get("allocated_fee") or 0) for s in shipments)
         )
@@ -330,8 +391,6 @@ class ShopifyPostaShippingFeeBatch(models.Model):
         self.line_ids.unlink()
         for row in shipments:
             ship_ref = str(row.get("shipment_ref") or "").strip()
-            if not ship_ref:
-                raise UserError(_("Each shipment row needs a shipment reference."))
             BatchLine.create(
                 {
                     "batch_id": self.id,
@@ -365,6 +424,13 @@ class ShopifyPostaShippingFeeBatch(models.Model):
     def action_repair_inconsistent_state(self):
         """Recover batches whose lifecycle does not match accounting evidence."""
         for batch in self:
+            if not batch._lifecycle_state_inconsistent():
+                raise UserError(
+                    _(
+                        "This settlement already matches its accounting evidence. "
+                        "Repair is only for exceptional recovery."
+                    )
+                )
             batch._auto_reconcile_batch_state()
         return True
 

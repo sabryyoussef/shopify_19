@@ -12,8 +12,9 @@
                             invisible="state != 'error'"/>
                     <button name="action_distribute_allocations" type="object" string="Distribute fees"
                             invisible="state != 'draft' or allocation_mode == 'explicit'"/>
+                    <field name="show_repair_lifecycle" invisible="1"/>
                     <button name="action_repair_inconsistent_state" type="object" string="Repair lifecycle"
-                            invisible="state not in ('allocated','done','review')"/>
+                            invisible="not show_repair_lifecycle"/>
                     <button name="action_open_import_verified_report" type="object" string="Import verified report"
                             invisible="settlement_source != 'live_bosta' or membership_verified"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,processing,allocated,done"/>

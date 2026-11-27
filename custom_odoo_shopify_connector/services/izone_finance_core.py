@@ -34,6 +34,11 @@ from decimal import ROUND_HALF_UP, Decimal
 
 DEFAULT_ROUNDING = 0.01
 
+POSTA_NEGATIVE_FEE_MESSAGE = (
+    "The carrier reported a negative shipping fee. "
+    "Use an approved finance correction before posting an entry."
+)
+
 
 def to_float(value, default=0.0):
     """Parse numbers from API/CSV values ("1,234.50", " 12 ", None)."""
@@ -530,7 +535,7 @@ def select_posta_shipping_fee_adjustment(
                 "base": round_money(invoice_total, rounding) if invoice_total is not None else 0.0,
                 "actual": round_money(gross_collected, rounding) if gross_collected is not None else 0.0,
                 "scenario": POSTA_SCENARIO_EXPENSE_NEW,
-                "message": "negative_fee_correction",
+                "message": POSTA_NEGATIVE_FEE_MESSAGE,
             }
         ]
     fee = round_money(abs(fee_raw), rounding)

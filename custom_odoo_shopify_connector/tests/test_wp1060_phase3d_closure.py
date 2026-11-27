@@ -131,6 +131,26 @@ class TestWp1060Phase3DClosure(TestWp1060PostaShippingFee):
         self.assertEqual(len(batch.line_ids), 1)
         self.assertTrue(batch.membership_verified)
 
+    def test_import_rejects_duplicate_shipments(self):
+        batch = self.env["shopify.posta.shipping.fee.batch"].create(
+            {
+                "name": "Dup",
+                "settlement_ref": "P3D-DUP2",
+                "total_fees": 50,
+                "settlement_source": "live_bosta",
+            }
+        )
+        with self.assertRaises(UserError):
+            batch.apply_verified_settlement_report(
+                {
+                    "settlement_ref": "P3D-DUP2",
+                    "shipments": [
+                        {"shipment_ref": "A", "allocated_fee": 25},
+                        {"shipment_ref": "A", "allocated_fee": 25},
+                    ],
+                }
+            )
+
 
 @tagged("post_install", "-at_install", "wp1060_phase3d")
 class TestWp1060Phase3DDashboard(TransactionCase):

@@ -54,3 +54,4 @@ from . import test_wp1060_bosta_live_adapter
 from . import test_wp1060_phase3b_integrity
 from . import test_wp1060_phase3c_cross_batch
 from . import test_wp1060_phase3d_closure
+from . import test_wp1060_phase3e

@@ -161,3 +161,13 @@ class AccountMove(models.Model):
             "view_mode": "form",
             "target": "current",
         }
+
+    def action_post(self):
+        res = super().action_post()
+        Adjustment = self.env["shopify.financial.adjustment"].sudo()
+        for move in self.filtered(lambda m: m.state == "posted"):
+            adjs = Adjustment.search([("move_id", "=", move.id)])
+            if move.shopify_adjustment_id:
+                adjs |= move.shopify_adjustment_id
+            adjs._sync_message_with_move()
+        return res

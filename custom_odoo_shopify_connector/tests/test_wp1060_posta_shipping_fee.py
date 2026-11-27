@@ -221,7 +221,8 @@ class TestWp1060PostaShippingFee(IzoneFinanceCommon):
             lambda a: a and a.state in ("draft", "error", "pending_config")
         )
         adjs.action_generate_document()
-        batch.action_repair_inconsistent_state()
+        adjs.mapped("move_id").filtered(lambda m: m and m.state == "draft").action_post()
+        batch.invalidate_recordset()
         self.assertIn(batch.state, ("done", "allocated"))
         lines = self.env["shopify.shipping.cost.line"].search(
             [("shipment_ref", "in", ["MOCK-BATCH-A", "MOCK-BATCH-B"])]
