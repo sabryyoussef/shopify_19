@@ -9,32 +9,6 @@ TRANSIENT_HTTP_STATUS_CODES = {408, 409, 423, 425, 429, 500, 502, 503, 504}
 _HTTP_ERROR_RE = re.compile(r"Shopify API error\s+(\d+)\s*:")
 
 
-# WP1-F2: DB concurrency conflicts that succeed when retried in a FRESH transaction.
-_DB_CONFLICT_CLASS_NAMES = {
-    "SerializationFailure",        # psycopg2.errors 40001
-    "DeadlockDetected",            # 40P01
-    "TransactionRollbackError",    # psycopg2.extensions base class of the above
-    "ShopifyOrderConcurrentImport",  # WP1: conflicting row committed but not visible in snapshot
-}
-_DB_CONFLICT_PGCODES = {"40001", "40P01"}
-
-
-def is_db_concurrency_conflict(exc):
-    """True when exc (or its cause/context chain) is a retryable concurrency
-    conflict. The current transaction must be rolled back; a retry in a new
-    transaction is expected to succeed."""
-    seen = set()
-    cur = exc
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        if any(k.__name__ in _DB_CONFLICT_CLASS_NAMES for k in type(cur).__mro__):
-            return True
-        if getattr(cur, "pgcode", None) in _DB_CONFLICT_PGCODES:
-            return True
-        cur = cur.__cause__ or cur.__context__
-    return False
-
-
 def classify_exception(exc):
     """Return transient flag + parsed metadata for an exception."""
     message = str(exc or "")
@@ -68,7 +42,6 @@ def classify_exception(exc):
     transient = (
         status_code in TRANSIENT_HTTP_STATUS_CODES
         or transient_by_message
-        or is_db_concurrency_conflict(exc)
     )
     return transient, status_code, message
 

@@ -3,31 +3,9 @@ from odoo.tests.common import TransactionCase
 from ..services.shopify_api import ShopifyAPI
 
 
-def _production_env_stub():
-    class _Cr:
-        dbname = "izone_fresh"
-
-    class _ICP:
-        def sudo(self):
-            return self
-
-        def get_param(self, key, default=None):
-            return default
-
-    class _Env:
-        cr = _Cr()
-
-        def __getitem__(self, name):
-            if name == "ir.config_parameter":
-                return _ICP()
-            raise KeyError(name)
-
-    return _Env()
-
-
 class TestShopifyApiMethods(TransactionCase):
     def test_get_customers_returns_customers_list(self):
-        api = ShopifyAPI("example.myshopify.com", "token", odoo_env=_production_env_stub())
+        api = ShopifyAPI("example.myshopify.com", "token")
 
         def fake_request(method, path, params=None, data=None, max_retries=5):
             self.assertEqual(method, "GET")
@@ -42,7 +20,7 @@ class TestShopifyApiMethods(TransactionCase):
         self.assertEqual(customers[0]["id"], 1)
 
     def test_upsert_product_metafield_updates_when_exists(self):
-        api = ShopifyAPI("example.myshopify.com", "token", odoo_env=_production_env_stub())
+        api = ShopifyAPI("example.myshopify.com", "token")
 
         api.get_product_metafields = lambda product_id, **params: [
             {"id": 10, "namespace": "odoo_custom", "key": "brand"}
@@ -68,7 +46,7 @@ class TestShopifyApiMethods(TransactionCase):
         self.assertEqual(calls[0][1], "/metafields/10.json")
 
     def test_upsert_product_metafield_creates_when_missing(self):
-        api = ShopifyAPI("example.myshopify.com", "token", odoo_env=_production_env_stub())
+        api = ShopifyAPI("example.myshopify.com", "token")
 
         api.get_product_metafields = lambda product_id, **params: []
 

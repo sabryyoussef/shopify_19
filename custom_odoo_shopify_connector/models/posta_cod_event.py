@@ -285,11 +285,6 @@ class PostaCodEvent(models.Model):
         ship = self._norm(self.posta_shipment_status)
         if not ship:
             return
-        from odoo.addons.izone_shipping_workflow.services import lifecycle_core as iz_lc
-
-        normalized = iz_lc.normalize_status(ship)
-        if normalized == iz_lc.STATE_HANDED:
-            return
         Shipment.apply_carrier_status(
             order,
             ship,

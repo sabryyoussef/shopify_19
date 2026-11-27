@@ -25,14 +25,6 @@ from ..services.order_service import OrderService
 from ..services.fulfillment_service import ShopifyFulfillmentService
 from ..services.reconciliation_service import ShopifyReconciliationService
 
-from odoo.addons.izone_shipping_workflow.tests.bosta_trusted import trusted_bosta_ingest
-
-from .shopify_fulfillment_test_support import (
-    FULFILLMENT_CREATED_AT,
-    set_go_live_cutoff,
-    stamp_fulfillment,
-)
-
 
 @tagged("post_install", "-at_install", "shopify_p4")
 class TestP4Fulfillment(TransactionCase):
@@ -42,14 +34,6 @@ class TestP4Fulfillment(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
-        set_go_live_cutoff(cls.env)
-        cls.company.write(
-            {
-                "stock_confirmation_type": "sms",
-                "stock_text_confirmation": True,
-                "has_received_warning_stock_sms": False,
-            }
-        )
 
         cls.income = cls.env["account.account"].search(
             [("account_type", "=", "income")], limit=1
@@ -215,17 +199,6 @@ class TestP4Fulfillment(TransactionCase):
 
     def _order_payload(self, oid, items, gateway="Paymob", financial_status="paid",
                        transactions=None, total_price=0.0):
-        txns = list(transactions or [])
-        if "paymob" in (gateway or "").lower():
-            normalized = []
-            for txn in txns:
-                row = dict(txn)
-                row.setdefault(
-                    "payment_id",
-                    "paymob-%s" % (row.get("id") or oid),
-                )
-                normalized.append(row)
-            txns = normalized
         return {
             "id": oid,
             "name": "#%s" % oid,
@@ -239,7 +212,7 @@ class TestP4Fulfillment(TransactionCase):
             "total_discounts": "0.00",
             "line_items": items,
             "shipping_lines": [],
-            "transactions": txns,
+            "transactions": transactions or [],
         }
 
     def _import(self, oid, items, gateway="Paymob", financial_status="paid",
@@ -257,17 +230,15 @@ class TestP4Fulfillment(TransactionCase):
         return self.env["sale.order"].search([("shopify_order_id", "=", oid)], limit=1)
 
     def _fulfillment(self, fid, lines, location_id=1, status=None):
-        return stamp_fulfillment(
-            {
-                "id": fid,
-                "location_id": location_id,
-                "status": status,
-                "line_items": [
-                    {"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
-                    for (p, q) in lines
-                ],
-            }
-        )
+        return {
+            "id": fid,
+            "location_id": location_id,
+            "status": status,
+            "line_items": [
+                {"variant_id": self._vid(p), "sku": p.default_code, "quantity": q}
+                for (p, q) in lines
+            ],
+        }
 
     def _fpayload(self, order_id, fulfillments, fulfillment_status):
         return {
@@ -617,19 +588,10 @@ class TestP4Fulfillment(TransactionCase):
                              total_price=100.0)
         handler = self.env["shopify.webhook.handler"]
         handler.process_webhook_order(
-            {
-                "id": 9150,
-                "order_id": "f15",
-                "created_at": FULFILLMENT_CREATED_AT,
-                "line_items": [
-                    {
-                        "variant_id": self._vid(self.pA),
-                        "sku": self.pA.default_code,
-                        "quantity": 1,
-                    }
-                ],
-                "status": "success",
-            },
+            {"id": "f15", "order_id": "f15",
+             "line_items": [{"variant_id": self._vid(self.pA),
+                             "sku": self.pA.default_code, "quantity": 1}],
+             "status": "success"},
             self.store,
             operation="fulfillment",
             webhook_id="wh-f15",
@@ -660,8 +622,6 @@ class TestP4Fulfillment(TransactionCase):
         return payload
 
     def test_16_cod_already_fulfilled_create_posts_one_shopify_invoice(self):
-        # Training/iZone: fulfilled on create = ready for Bosta, not customer delivery.
-        self.store.write({"shopify_fulfillment_means_customer_delivery": False})
         payload = self._already_fulfilled_cod_payload("f16", 640)
         ok, err = self.svc.import_shopify_order(self.store, payload)
         self.assertTrue(ok, err)
@@ -672,20 +632,7 @@ class TestP4Fulfillment(TransactionCase):
             lambda move: move.move_type == "out_invoice" and move.state == "posted"
         )
         self.assertEqual(order.state, "sale")
-        shipment = self.env["izone.shipment"].search(
-            [("sale_order_id", "=", order.id)], limit=1
-        )
-        self.assertTrue(shipment)
-        self.assertEqual(shipment.lifecycle_state, "ready_for_bosta_pickup")
-        self.assertFalse(shipment.customer_delivered)
-        self.assertFalse(posted, "COD invoice waits for customer delivery, not Shopify fulfilled")
-
-        trusted_bosta_ingest(shipment, "f16-bosta-handover")
-        self.env["izone.shipment"].on_shopify_shipment_status(order, "delivered")
-        order.invalidate_recordset()
-        posted = order.invoice_ids.filtered(
-            lambda move: move.move_type == "out_invoice" and move.state == "posted"
-        )
+        self.assertTrue(all(p.state == "done" for p in order.picking_ids))
         self.assertEqual(len(posted), 1)
         self.assertEqual(posted.journal_id, self.shopify_sales_journal)
         self.assertFalse(

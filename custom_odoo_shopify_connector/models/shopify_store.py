@@ -1000,7 +1000,6 @@ class ShopifyStore(models.Model):
         return ShopifyAPI(
             shop_url=shop_url,
             access_token=access_token,
-            odoo_env=self.env,
         )
 
     def _get_api_client_for_scheduler(self, log_type="connection"):
@@ -1187,10 +1186,6 @@ class ShopifyStore(models.Model):
                 )
                 continue
 
-            # Pending and processing lines are not acknowledged. A full batch
-            # page, a later page, and a line waiting for retry all keep the
-            # watermark where it is until that scope is settled.
-            if stock_service.stock_export_scope_settled(store):
-                store.last_stock_export_time = now
+            store.last_stock_export_time = now
 
 

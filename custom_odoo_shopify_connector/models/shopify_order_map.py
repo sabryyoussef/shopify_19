@@ -25,9 +25,11 @@ class ShopifyOrderMap(models.Model):
         ondelete="cascade",
     )
 
-    # WP1: Odoo 19 API (``_sql_constraints`` is ignored by Odoo 19).
-    _shopify_order_map_unique = models.Constraint(
-        "UNIQUE (store_id, shopify_order_id)",
-        "Shopify order already mapped for this store.",
-    )
+    _sql_constraints = [
+        (
+            "shopify_order_map_unique",
+            "unique(store_id, shopify_order_id)",
+            "Shopify order already mapped for this store.",
+        )
+    ]
 

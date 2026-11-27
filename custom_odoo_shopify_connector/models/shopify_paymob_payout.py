@@ -399,6 +399,37 @@ class ShopifyPaymobPayout(models.Model):
                 total += _money(line.fee_amount)
         return round(total, 2)
 
+    def _recognized_order_fee_total(self):
+        self.ensure_one()
+        total = 0.0
+        Adjustment = self.env["shopify.financial.adjustment"]
+        for line in self.line_ids:
+            if line._membership_classification() != "matched_sale":
+                continue
+            adjustments = Adjustment.search([
+                ("company_id", "=", self.env.company.id),
+                ("external_ref", "=", str(line.paymob_transaction_id)),
+                ("category", "=", "paymob_commission"),
+                ("move_id.state", "in", ["draft", "posted"]),
+            ])
+            if any(a.move_id.state == "draft" for a in adjustments):
+                raise UserError(_("Review/post the existing draft commission before settling this payout."))
+            if len(adjustments) > 1:
+                raise UserError(_("Duplicate commission documents require review before settlement."))
+            if adjustments:
+                config = self._finance()
+                move = adjustments.move_id
+                debit = sum(move.line_ids.filtered(
+                    lambda l: l.account_id == config.paymob_commission_account_id
+                ).mapped("balance"))
+                clearing = -sum(move.line_ids.filtered(
+                    lambda l: l.account_id == config.paymob_clearing_account_id
+                ).mapped("balance"))
+                if abs(debit - line.fee_amount) > 0.01 or abs(clearing - debit) > 0.01:
+                    raise UserError(_("Posted commission does not match payout membership fee/accounts."))
+                total += debit
+        return round(total, 2)
+
     def _configured_sales_vat_tax(self):
         """The sales tax selected for Paymob card sales, or the only output VAT tax.
 
@@ -459,12 +490,26 @@ class ShopifyPaymobPayout(models.Model):
         """Post one settlement move for a Successful payout. Never posts Pending or Denied."""
         posted = self.env["shopify.paymob.payout"]
         for rec in self:
+            # Serialize replay and the adjustment/payout posting paths.
+            self.env.cr.execute("SELECT id FROM shopify_paymob_payout WHERE id=%s FOR UPDATE", [rec.id])
+            rec.invalidate_recordset(["account_move_id"])
+            for txn_id in sorted(rec.line_ids.mapped("paymob_transaction_id")):
+                self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [
+                    "izone-paymob:%s:%s" % (self.env.company.id, txn_id)
+                ])
+            duplicates = self.env["shopify.paymob.payout.line"].search([
+                ("paymob_transaction_id", "in", rec.line_ids.mapped("paymob_transaction_id")),
+                ("payout_id", "!=", rec.id),
+                ("payout_id.account_move_id.state", "=", "posted"),
+            ])
+            if duplicates:
+                raise UserError(_("A transaction has already been settled in another payout."))
             status = (rec.status or "").strip().lower()
             if rec.account_move_id:
-                raise UserError(
-                    _("Payout %s already has settlement move %s.")
-                    % (rec.paymob_transfer_id, rec.account_move_id.name)
-                )
+                if rec.account_move_id.state != "posted":
+                    raise UserError(_("Existing payout document requires review."))
+                posted |= rec
+                continue
             block = posting_block_reason(
                 [line._member_payload() for line in rec.line_ids],
                 rec.transaction_count,
@@ -496,6 +541,8 @@ class ShopifyPaymobPayout(models.Model):
     def _create_settlement_move(self):
         self.ensure_one()
         config = self._finance()
+        if any(abs(v) > 0.005 for v in (self.amount_vat, self.amount_delivery_fee, self.amount_balance_transfer)):
+            raise UserError(_("Separate VAT/delivery/balance-transfer components require review before posting."))
         self._require_posting_setup([
             ("bank journal", config.paymob_bank_journal_id),
             ("bank account", config.paymob_bank_account_id),
@@ -508,6 +555,8 @@ class ShopifyPaymobPayout(models.Model):
         journal = config.paymob_bank_journal_id
         clearing = config.paymob_clearing_account_id
         bank = config.paymob_bank_account_id
+        if bank == clearing or journal.default_account_id != bank or journal.company_id != self.env.company:
+            raise UserError(_("Settlement journal must use the configured receiving bank account, separate from clearing."))
         commission = config.paymob_commission_account_id
         transfer_fee_account = config.paymob_transfer_fee_account_id
         subscription_account = config.paymob_subscription_account_id
@@ -525,7 +574,7 @@ class ShopifyPaymobPayout(models.Model):
                 "credit": round(credit, 2),
             }))
 
-        recognized_pos_fees = self._recognized_card_sale_fee_total()
+        recognized_pos_fees = self._recognized_card_sale_fee_total() + self._recognized_order_fee_total()
         fee_to_book = round(_money(self.amount_fees) - recognized_pos_fees, 2)
         if fee_to_book < -0.001:
             raise UserError(

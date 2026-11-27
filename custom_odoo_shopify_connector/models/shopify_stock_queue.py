@@ -155,38 +155,16 @@ class ShopifyStockQueue(models.Model):
                         )
                         continue
 
-                    skipped_ineligible = push.get("skipped_ineligible")
-                    if push["errors"] or skipped_ineligible:
-                        if push["errors"]:
-                            first = push["errors"][0]
-                            error_message = first[3] if len(first) > 3 else str(first[1])
-                            transient = bool(first[2]) if len(first) > 2 else False
-                            any_transient = any(
-                                (err[2] if len(err) > 2 else False)
-                                for err in push["errors"]
-                            )
-                        else:
-                            error_message = (
-                                "Enabled Shopify map is not export-eligible. "
-                                "The SKU was not marked successful."
-                            )
-                            transient = False
-                            any_transient = False
-                        if push.get("updated") or skipped_ineligible:
-                            error_message = (
-                                "Partial Shopify SET. Updated map ids %s. Ineligible enabled map ids %s. %s"
-                                % (
-                                    push["updated"].ids,
-                                    skipped_ineligible.ids if skipped_ineligible else [],
-                                    error_message,
-                                )
-                            )
+                    if push["errors"]:
+                        first = push["errors"][0]
+                        error_message = first[3] if len(first) > 3 else str(first[1])
+                        transient = bool(first[2]) if len(first) > 2 else False
+                        any_transient = any(
+                            (err[2] if len(err) > 2 else False)
+                            for err in push["errors"]
+                        )
                         next_attempt = line.retry_count + 1
-                        if (
-                            not skipped_ineligible
-                            and (transient or any_transient)
-                            and line.retry_count < 3
-                        ):
+                        if (transient or any_transient) and line.retry_count < 3:
                             line.state = "pending"
                             line.retry_count = next_attempt
                             line.next_retry_at = next_retry_at(next_attempt)
@@ -195,8 +173,7 @@ class ShopifyStockQueue(models.Model):
                             line.next_retry_at = False
                         line.error_message = error_message
                         line.last_error = error_message
-                        if final_qty_int is not None:
-                            line.exported_quantity = final_qty_int
+                        line.exported_quantity = final_qty_int
                         continue
 
                     line.state = "done"
@@ -268,6 +245,7 @@ class ShopifyStockQueueLine(models.Model):
     next_retry_at = fields.Datetime(index=True)
     last_error = fields.Text(string="Last Error")
     error_message = fields.Text(string="Error Message")
+
 
 
 class ShopifyStockQueueLineEligibility(models.Model):

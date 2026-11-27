@@ -4,9 +4,6 @@ import logging
 from odoo import http
 from odoo.http import request
 
-from ..services.retry_policy import is_db_concurrency_conflict
-from .shopify_webhook import conflict_retry_response
-
 
 _logger = logging.getLogger(__name__)
 
@@ -61,9 +58,6 @@ class ShopifyWebhookController(http.Controller):
                 shop_domain=shop_domain,
             )
         except Exception as exc:
-            if is_db_concurrency_conflict(exc):
-                _logger.warning("Shopify webhook concurrency conflict (%s); asking Shopify to retry", type(exc).__name__)
-                return conflict_retry_response()
             _logger.exception("Shopify webhook processing failed: %s", exc)
             # HMAC already passed and the event is persisted as failed; ask Shopify
             # to retry with a 500 so the delivery is not lost.

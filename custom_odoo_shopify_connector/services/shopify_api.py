@@ -7,7 +7,6 @@ from odoo import _
 from odoo.exceptions import UserError
 
 from .retry_policy import TRANSIENT_HTTP_STATUS_CODES, backoff_seconds
-from .shopify_outbound_guard import assert_shopify_outbound_allowed
 
 _logger = logging.getLogger(__name__)
 
@@ -343,14 +342,13 @@ _logger = logging.getLogger(__name__)
 #         return self._request("POST", path, data=image_payload)
 
 class ShopifyAPI:
-    def __init__(self, shop_url, access_token, odoo_env=None):
+    def __init__(self, shop_url, access_token):
         # ✅ Clean URL normalization
         shop_url = (shop_url or "").strip()
         shop_url = shop_url.replace("http://", "").replace("https://", "")
         self.shop_url = f"https://{shop_url.strip('/')}"
 
         self.access_token = access_token
-        self._odoo_env = odoo_env
         self.base_url = f"{self.shop_url}/admin/api/2025-01"
 
         self.headers = {
@@ -364,7 +362,6 @@ class ShopifyAPI:
     # CORE REQUEST HANDLER
     # =========================================================
     def _request(self, method, path, params=None, data=None, max_retries=5):
-        assert_shopify_outbound_allowed(self._odoo_env, method, path=path, data=data)
         url = f"{self.base_url}{path}"
 
         _logger.info(

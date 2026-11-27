@@ -53,7 +53,12 @@ class PaymentFeeService:
             if not line.display_type
         )
 
+    def _merchant_paymob(self, gateway):
+        return bool(gateway and "paymob" in (gateway.payment_code or gateway.name or "").lower())
+
     def compute_fee(self, order, gateway, payload):
+        if self._merchant_paymob(gateway):
+            return 0.0
         if not gateway or gateway.fee_apply_mode == "none":
             return 0.0
         percent = float(gateway.fee_percent or 0.0)
@@ -113,6 +118,9 @@ class PaymentFeeService:
         return ids
 
     def apply_fee_to_order(self, order, fee_amount, gateway, store, payload):
+        if self._merchant_paymob(gateway):
+            fee_amount = 0.0
+            order.shopify_fee_discount_pending = 0.0
         order.write(
             {
                 "shopify_gateway_fee": fee_amount,

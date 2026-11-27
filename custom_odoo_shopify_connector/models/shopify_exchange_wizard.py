@@ -125,12 +125,6 @@ class ShopifyExchangeWizard(models.TransientModel):
             if wiz_line.return_qty <= 0:
                 continue
             sol = wiz_line.sale_line_id
-            returnable = (sol.product_uom_qty or 0.0) - (sol.shopify_refunded_qty or 0.0)
-            if wiz_line.return_qty > returnable + 1e-6:
-                raise UserError(
-                    _("Line %(line)s: cannot return %(qty)s, only %(left)s left after prior refunds.")
-                    % {"line": sol.name, "qty": wiz_line.return_qty, "left": returnable}
-                )
             if not sol.shopify_line_item_id:
                 raise UserError(
                     _("Line %s has no Shopify line item id; re-import the order first.")
@@ -172,9 +166,16 @@ class ShopifyExchangeWizard(models.TransientModel):
         }
         mapped = refund_service._map_refund_lines(order, refund_line_items)
         price_diff = float_round(replacement_total - return_total, 2)
-        # The credit note covers only the returned items' value. The price
-        # difference is settled by the replacement order itself (it is billed at
-        # the replacement price), so it is never added a second time here.
+        if price_diff < 0:
+            mapped.append(
+                {
+                    "sale_line": False,
+                    "qty": 1.0,
+                    "amount": abs(price_diff),
+                    "line_item_id": "exchange-price-adjustment",
+                }
+            )
+
         # Create CN first; if replacement SO fails the CN keeps shopify_refund_id
         # so a second attempt is blocked by the idempotency guard above.
         credit = refund_service._create_partial_credit_note(
@@ -213,6 +214,28 @@ class ShopifyExchangeWizard(models.TransientModel):
                 line_vals["order_id"] = replacement_order.id
                 self.env["sale.order.line"].create(line_vals)
 
+            if price_diff > 0:
+                balance_product = store.payment_fee_product_id or self.env["product.product"].search(
+                    [("default_code", "=", "EXCHANGE_BALANCE")], limit=1
+                )
+                if not balance_product:
+                    balance_product = self.env["product.product"].create(
+                        {
+                            "name": "Exchange Balance Due",
+                            "default_code": "EXCHANGE_BALANCE",
+                            "type": "service",
+                            "list_price": 0.0,
+                        }
+                    )
+                self.env["sale.order.line"].create(
+                    {
+                        "order_id": replacement_order.id,
+                        "product_id": balance_product.id,
+                        "name": _("Exchange balance due (customer owes)"),
+                        "product_uom_qty": 1.0,
+                        "price_unit": price_diff,
+                    }
+                )
         except Exception:
             # Leave CN in place; mark exchange key so retry is explicit admin action
             order.write({"shopify_exchange_key": exchange_key, "shopify_exchange_price_diff": price_diff})

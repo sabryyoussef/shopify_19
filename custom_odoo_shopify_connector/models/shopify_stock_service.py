@@ -221,94 +221,6 @@ class ShopifyStockService(models.AbstractModel):
         return queue
 
     @api.model
-    def _due_pending_lines(self, queue):
-        now = fields.Datetime.now()
-        return queue.line_ids.filtered(
-            lambda line: line.state == "pending"
-            and (not line.next_retry_at or line.next_retry_at <= now)
-        )
-
-    @api.model
-    def _drain_queue(self, queue):
-        """Process every due line. A 100-line page must not leave the rest pending."""
-        guard = 0
-        while guard < 10000:
-            guard += 1
-            due_before = len(self._due_pending_lines(queue))
-            if not due_before:
-                break
-            queue._process_queue(limit=100)
-            due_after = len(self._due_pending_lines(queue))
-            if due_after >= due_before:
-                _logger.error(
-                    "Shopify stock queue %s made no progress (%s due lines left)",
-                    queue.id,
-                    due_after,
-                )
-                break
-        return queue
-
-    @api.model
-    def _drain_open_queues(self, store):
-        queues = self.env["shopify.stock.queue"].search(
-            [
-                ("store_id", "=", store.id),
-                ("status", "in", ("pending", "processing")),
-            ],
-            order="id",
-        )
-        for queue in queues:
-            self._drain_queue(queue)
-        return queues
-
-    @api.model
-    def stock_export_scope_settled(self, store):
-        """True when no line is still waiting. Failed lines do not block the watermark.
-
-        Pending and processing lines are not acknowledged, including lines left
-        for a later retry.
-        """
-        return not self.env["shopify.stock.queue.line"].search_count(
-            [
-                ("queue_id.store_id", "=", store.id),
-                ("state", "in", ("pending", "processing")),
-            ]
-        )
-
-    @api.model
-    def _exclude_already_handled(self, store, export_from, products):
-        """Drop products already queued or already exported for this watermark."""
-        if not products:
-            return products
-        Line = self.env["shopify.stock.queue.line"]
-        waiting = Line.search(
-            [
-                ("queue_id.store_id", "=", store.id),
-                ("product_id", "in", products.ids),
-                ("state", "in", ("pending", "processing")),
-            ]
-        ).mapped("product_id")
-        done_domain = [
-            ("queue_id.store_id", "=", store.id),
-            ("product_id", "in", products.ids),
-            ("state", "=", "done"),
-        ]
-        if export_from:
-            done_domain.append(("queue_id.export_stock_from", "=", export_from))
-        else:
-            done_domain.append(("queue_id.export_stock_from", "=", False))
-        done_lines = Line.search(done_domain)
-        latest_moves = self._get_last_stock_movement_dates(products, export_from)
-        handled = waiting
-        for line in done_lines:
-            move_dt = latest_moves.get(line.product_id.id)
-            if not move_dt or (
-                line.last_movement_date and line.last_movement_date >= move_dt
-            ):
-                handled |= line.product_id
-        return products - handled
-
-    @api.model
     def export_stock(self, store, export_from=None, products=None, operation_type="manual"):
         """High-level entry point to enqueue and process stock export."""
         if not store.shopify_location_id:
@@ -322,16 +234,10 @@ class ShopifyStockService(models.AbstractModel):
                 )
             )
 
-        self._drain_open_queues(store)
-
         if products:
             export_products = products
         else:
-            export_products = self._exclude_already_handled(
-                store,
-                export_from,
-                self._get_products_for_export(export_from),
-            )
+            export_products = self._get_products_for_export(export_from)
 
         if not export_products:
             return False
@@ -342,7 +248,7 @@ class ShopifyStockService(models.AbstractModel):
             export_from=export_from,
             operation_type=operation_type,
         )
-        self._drain_queue(queue)
+        queue._process_queue()
         return queue
 
     @api.model
@@ -417,20 +323,9 @@ class ShopifyStockService(models.AbstractModel):
             "errors": [],
             "missing_targets": not bool(eligible),
             "skipped_unconfigured": False,
-            "skipped_ineligible": self.env["shopify.variant.map"],
         }
         if not eligible:
             return result
-        enabled_maps = VariantMap.search(
-            [
-                ("store_id", "=", store.id),
-                ("product_id", "=", product.id),
-                ("stock_sync_enabled", "=", True),
-            ]
-        )
-        result["skipped_ineligible"] = enabled_maps.filtered(
-            lambda mapping: not mapping.is_stock_export_eligible()
-        )
         quantity = self._compute_export_quantity(store, product)
         result["quantity"] = quantity
         if quantity is None:

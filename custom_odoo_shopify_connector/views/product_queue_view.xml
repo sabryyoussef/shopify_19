@@ -49,8 +49,6 @@
                 <field name="write_date" string="Last Updated On"/>
                 <field name="image_import_state" widget="badge" decoration-info="image_import_state == 'pending'"/>
                 <field name="state"/>
-                <field name="needs_review" optional="show"/>
-                <field name="review_reason" optional="show"/>
             </list>
         </field>
     </record>
@@ -64,7 +62,6 @@
                 <field name="shopify_product_id"/>
                 <field name="title"/>
                 <field name="state"/>
-                <field name="review_reason" optional="show"/>
                 <field name="message"/>
             </list>
         </field>

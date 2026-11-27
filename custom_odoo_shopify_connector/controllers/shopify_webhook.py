@@ -3,19 +3,6 @@ import json
 from odoo import http
 from odoo.http import request
 
-from ..services.retry_policy import is_db_concurrency_conflict
-
-
-def conflict_retry_response():
-    """WP1-F2: roll back the request transaction (webhook event row included)
-    and ask Shopify to redeliver. Never a 200 for a delivery we did not keep."""
-    request.env.cr.rollback()
-    return request.make_response(
-        json.dumps({"success": False, "error": "retryable_conflict"}),
-        status=503,
-        headers=[("Content-Type", "application/json"), ("Retry-After", "5")],
-    )
-
 
 def _ingest(default_topic):
     """Shared thin-delegator body for cancellation/refund webhook endpoints.
@@ -51,9 +38,7 @@ def _ingest(default_topic):
             topic=topic,
             shop_domain=shop_domain,
         )
-    except Exception as exc:
-        if is_db_concurrency_conflict(exc):
-            return conflict_retry_response()
+    except Exception:
         return request.make_response(
             json.dumps({"success": False, "error": "processing_error"}),
             status=500,

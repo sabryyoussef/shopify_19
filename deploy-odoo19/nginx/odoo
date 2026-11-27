@@ -1,3 +1,8 @@
+# Odoo reverse proxy — odoo.izone-eg.com
+# Backup: /etc/nginx/sites-available/odoo.bak.20260812-pre-izone-https
+# 443 bound to VM LAN IP only so it does not clash with
+# tailscaled on 100.115.138.9:443.
+
 upstream odoo {
     server 127.0.0.1:8069;
 }
@@ -12,8 +17,9 @@ map $http_upgrade $connection_upgrade {
 }
 
 server {
-    listen 80;
-    server_name 37-61-219-169.nip.io 172.20.1.1;
+    listen 172.20.1.1:80;
+    listen 127.0.0.1:80;
+    server_name odoo.izone-eg.com 37-61-219-169.nip.io 37.61.219.169 172.20.1.1;
 
     location /.well-known/acme-challenge/ {
         root /var/www/html;
@@ -25,8 +31,9 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
-    server_name 37-61-219-169.nip.io 172.20.1.1;
+    listen 172.20.1.1:443 ssl http2;
+    listen 127.0.0.1:443 ssl http2;
+    server_name odoo.izone-eg.com 37-61-219-169.nip.io 37.61.219.169 172.20.1.1;
 
     ssl_certificate     /etc/ssl/certs/odoo-selfsigned.crt;
     ssl_certificate_key /etc/ssl/private/odoo-selfsigned.key;
@@ -43,14 +50,12 @@ server {
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
-    # Main Odoo HTTP workers (8069)
     location / {
         proxy_redirect off;
         proxy_pass http://odoo;
         proxy_set_header Host $host;
     }
 
-    # WebSocket bus — must hit gevent worker (8072), not HTTP workers
     location /websocket {
         proxy_pass http://odoochat;
         proxy_http_version 1.1;
@@ -65,7 +70,6 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
     }
 
-    # Legacy longpolling — also served by gevent worker
     location /longpolling {
         proxy_pass http://odoochat;
         proxy_http_version 1.1;

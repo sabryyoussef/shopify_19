@@ -308,12 +308,8 @@ class DiscountNormalizer:
                 base = sum(line_totals)
                 if base:
                     allocated = 0.0
-                    # Remainder to the last valued line, never a zero-priced gift line.
-                    last_idx = max(i for i, total in enumerate(line_totals) if total > 0)
                     for idx, item in enumerate(items):
-                        if not line_totals[idx]:
-                            share = 0.0
-                        elif idx == last_idx:
+                        if idx == len(items) - 1:
                             share = float_round(remaining - allocated, 2)
                         else:
                             share = float_round(remaining * (line_totals[idx] / base), 2)
