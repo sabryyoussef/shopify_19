@@ -62,7 +62,18 @@ def _eligible_orders(env, limit=None):
     return out
 
 
-def run(env, dry_run=True, limit=5, order_names=None):
+def _summarize(rows):
+    summary = {"total": len(rows), "by_classification": {}, "eligible_count": 0, "estimated_invoice_total": 0.0}
+    Order = None
+    for row in rows:
+        cls_name = row.get("classification") or "unknown"
+        summary["by_classification"][cls_name] = summary["by_classification"].get(cls_name, 0) + 1
+        if row.get("eligible_invoice_recovery"):
+            summary["eligible_count"] += 1
+    return summary
+
+
+def run(env, dry_run=True, limit=5, order_names=None, full_scan=False):
     from odoo.addons.custom_odoo_shopify_connector.services.order_import_service import (
         OrderImportService,
     )
@@ -84,11 +95,26 @@ def run(env, dry_run=True, limit=5, order_names=None):
                 }
             )
     else:
-        rows = _eligible_orders(env, limit=limit if dry_run else None)
+        scan_limit = None if full_scan or (dry_run and limit is None) else limit
+        rows = _eligible_orders(env, limit=scan_limit if not full_scan else None)
         if not dry_run and limit:
             rows = [r for r in rows if r["eligible_invoice_recovery"]][:limit]
 
-    report = {"dry_run": dry_run, "orders": rows, "applied": [], "skipped": []}
+    eligible_ids = [r["id"] for r in rows if r.get("eligible_invoice_recovery")]
+    estimated_total = 0.0
+    if eligible_ids:
+        orders = env["sale.order"].browse(eligible_ids)
+        for order in orders:
+            estimated_total += sum(order.order_line.mapped("price_total"))
+
+    report = {
+        "dry_run": dry_run,
+        "orders": rows,
+        "summary": _summarize(rows),
+        "estimated_invoice_total": round(estimated_total, 2),
+        "applied": [],
+        "skipped": [],
+    }
     if dry_run:
         _logger.info("Dry-run complete: %s rows", len(rows))
         return report
@@ -120,6 +146,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", default=True)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--full-scan", action="store_true", help="Classify all matching COD orders (dry-run).")
     parser.add_argument("--order", action="append", dest="orders")
     parser.add_argument("-c", "--config", default="/etc/odoo-training.conf")
     parser.add_argument("-d", "--database", default="odoo_test")
@@ -134,7 +161,14 @@ def main():
     registry = odoo.registry(args.database)
     with registry.cursor() as cr:
         env = odoo.api.Environment(cr, odoo.SUPERUSER_ID, {})
-        report = run(env, dry_run=dry_run, limit=args.limit, order_names=args.orders)
+        eff_limit = None if args.full_scan else args.limit
+        report = run(
+            env,
+            dry_run=dry_run,
+            limit=eff_limit,
+            order_names=args.orders,
+            full_scan=args.full_scan,
+        )
         if not dry_run:
             cr.commit()
         print(json.dumps(report, indent=2, default=str))

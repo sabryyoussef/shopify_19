@@ -257,6 +257,71 @@ ADJUSTMENT_CATEGORIES = (
     CAT_UNDELIVERED_SHIPPING,
 )
 
+PAYMOB_AUTOPOST_CATEGORIES = frozenset({CAT_PAYMOB_DISCOUNT, CAT_PAYMOB_COMMISSION})
+
+_PAYMOB_AUTOPOST_SYNC_STATUSES = frozenset({"matched", "mismatch", "reconciled"})
+
+
+def parse_minimum_paymob_id(raw):
+    """Positive Paymob transaction boundary, or None when unsafe (fail-closed)."""
+    if raw in (None, False):
+        return None
+    text = str(raw).strip()
+    if not text or any(char not in "0123456789" for char in text):
+        return None
+    value = int(text)
+    if value <= 0:
+        return None
+    return value
+
+
+def paymob_autopost_transaction_eligible(
+    *,
+    transaction_type,
+    success,
+    pending,
+    sync_status,
+    has_sale_order,
+    paymob_transaction_ref,
+    minimum_paymob_id,
+):
+    """True when a reconciliation row may drive automatic posting (live ingest only)."""
+    if transaction_type not in ("sale", False, "", None):
+        return False
+    if not success or pending:
+        return False
+    if sync_status not in _PAYMOB_AUTOPOST_SYNC_STATUSES:
+        return False
+    if not has_sale_order:
+        return False
+    if minimum_paymob_id is None:
+        return False
+    ref = str(paymob_transaction_ref or "").strip()
+    if not ref or not ref.isdigit():
+        return False
+    return int(ref) > minimum_paymob_id
+
+
+def paymob_autopost_adjustment_eligible(
+    *,
+    category,
+    direction,
+    amount,
+    transaction_eligible,
+):
+    """True when a Paymob commission / campaign adjustment may be auto-posted."""
+    if not transaction_eligible:
+        return False
+    if category not in PAYMOB_AUTOPOST_CATEGORIES:
+        return False
+    if is_zero(amount):
+        return False
+    if category == CAT_PAYMOB_DISCOUNT:
+        return direction == "clearing"
+    if category == CAT_PAYMOB_COMMISSION:
+        return direction == "expense"
+    return False
+
 
 def parse_paymob_discount_details(payload):
     """Read Paymob's discount breakdown from a stored transaction payload.

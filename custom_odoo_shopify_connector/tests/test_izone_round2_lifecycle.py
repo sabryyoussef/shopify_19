@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Round 2 — COD invoice gate and post-delivery return validation."""
+"""Round 2 — legacy cases; discovery requires @tagged (see test_izone_round3_acceptance)."""
+from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
 
+@tagged("post_install", "-at_install", "izone_round2")
 class IzoneRound2Lifecycle(TransactionCase):
     @classmethod
     def setUpClass(cls):
