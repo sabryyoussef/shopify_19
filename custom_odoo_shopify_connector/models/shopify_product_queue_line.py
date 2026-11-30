@@ -46,6 +46,11 @@ class ShopifyProductQueueLine(models.Model):
         index=True,
     )
     message = fields.Text(string="Message")
+    needs_review = fields.Boolean(
+        index=True,
+        help="Deterministic data problem (e.g. ambiguous SKU). Not retried automatically.",
+    )
+    review_reason = fields.Char(readonly=True)
     # Phase 4 claim / retry metadata
     claimed_at = fields.Datetime(index=True)
     claimed_by = fields.Char(index=True)

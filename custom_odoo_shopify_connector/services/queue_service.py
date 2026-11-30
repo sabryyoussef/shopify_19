@@ -9,6 +9,7 @@ from odoo import fields
 from ..models.license_mixin import license_is_active_strict, trial_batch_limit
 from .product_service import ProductService
 from .queue_line_guard import is_open_line_conflict
+from .review_errors import failure_vals, review_code
 
 try:
     from psycopg2.errors import SerializationFailure
@@ -434,18 +435,16 @@ class ProductQueueService:
             "heartbeat_at": False,
             "retry_count": retry_count,
         }
-        if retry_count < max_retries:
+        code = review_code(msg)
+        state, needs_review, retry = failure_vals(msg, retry_count, max_retries, code)
+        vals["state"] = state
+        if "needs_review" in line._fields:
+            vals["needs_review"] = needs_review
+            vals["review_reason"] = code or False
+        if retry:
             # Exponential backoff minutes: 1,2,4...
             backoff = min(60, 2 ** max(retry_count - 1, 0))
-            vals.update(
-                {
-                    "state": "pending",
-                    "next_retry_at": fields.Datetime.now()
-                    + timedelta(minutes=backoff),
-                }
-            )
-        else:
-            vals["state"] = "failed"
+            vals["next_retry_at"] = fields.Datetime.now() + timedelta(minutes=backoff)
         line.write(vals)
 
     def _process_line_with_retry(self, line):
@@ -494,6 +493,8 @@ class ProductQueueService:
                 "claimed_by": False,
                 "heartbeat_at": False,
                 "last_error": False,
+                "needs_review": False,
+                "review_reason": False,
             }
         )
 

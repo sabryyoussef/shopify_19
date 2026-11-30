@@ -13,6 +13,7 @@ from odoo import _, fields
 from odoo.exceptions import ValidationError
 from ..mappers.product_mapper import ProductMapper
 from ..models.license_mixin import license_is_active_strict, trial_batch_limit
+from .sku_matching import is_ambiguous, normalize_sku, only_archived, unique_template_id
 
 _logger = logging.getLogger(__name__)
 
@@ -103,11 +104,29 @@ class ProductService:
         sku = (sku or "").strip()
         if not sku:
             return self.env["product.template"]
-        product = self.env["product.product"].search(
-            [("default_code", "=", sku)],
-            limit=1,
+        # Include archived products: ignoring them would create a duplicate.
+        candidates = (
+            self.env["product.product"].with_context(active_test=False).search([("default_code", "=", sku)])
         )
-        template = product.product_tmpl_id if product else self.env["product.template"]
+        tmpl_id = unique_template_id(candidates.mapped("product_tmpl_id").ids)
+        if is_ambiguous(candidates.mapped("product_tmpl_id").ids):
+            _logger.warning(
+                "[shopify-sync] ambiguous_product_sku sku=%s candidate_product_ids=%s; refusing import",
+                sku,
+                candidates.ids,
+            )
+            # Fail closed: returning empty would make the caller create a duplicate template.
+            raise ValidationError(
+                _("ambiguous_product_sku shopify_product_id=%(pid)s sku=%(sku)s candidate_product_ids=%(ids)s")
+                % {"pid": shopify_product_id, "sku": sku, "ids": candidates.ids}
+            )
+        if only_archived([c.active and c.product_tmpl_id.active for c in candidates]):
+            # Never reactivate nor duplicate an archived product: send to review.
+            raise ValidationError(
+                _("archived_product_sku shopify_product_id=%(pid)s sku=%(sku)s archived_product_ids=%(ids)s")
+                % {"pid": shopify_product_id, "sku": sku, "ids": candidates.ids}
+            )
+        template = self.env["product.template"].browse(tmpl_id) if tmpl_id else self.env["product.template"]
         if not template or not store:
             return template
         ProductMap = self.env["shopify.product.map"]
@@ -974,7 +993,7 @@ class ProductService:
     def _upsert_variant(self, template, variant_payload, ptav_ids=None, store=False):
         ProductProduct = self.env["product.product"]
 
-        sku = variant_payload.get("sku") or False
+        sku = normalize_sku(variant_payload.get("sku"))
         barcode = variant_payload.get("barcode") or False
         weight = variant_payload.get("weight")
         shopify_variant_id = variant_payload.get("id")
@@ -1036,8 +1055,11 @@ class ProductService:
                 )
         if not variant:
             if sku:
-                variant = ProductProduct.search(
+                # Reuse an archived variant of this template as-is (no reactivation)
+                # rather than creating a duplicate variant with the same SKU.
+                variant = ProductProduct.with_context(active_test=False).search(
                     [("product_tmpl_id", "=", template.id), ("default_code", "=", sku)],
+                    order="active desc, id",
                     limit=1,
                 )
                 if variant:

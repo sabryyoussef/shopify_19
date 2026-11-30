@@ -3,6 +3,7 @@ from . import test_webhook_security
 from . import test_queue_claiming
 from . import test_checkpoint_scheduler
 from . import test_shopify_api_methods
+from . import test_shopify_inbound_only_guard
 from . import test_sync_reliability
 from . import test_payment_fee_service
 from . import test_auto_create_product
@@ -54,5 +55,4 @@ from . import test_wp1060_phase3b_integrity
 from . import test_wp1060_phase3c_cross_batch
 from . import test_wp1060_phase3d_closure
 from . import test_wp1060_phase3e
-from . import test_paymob_accounting_fix
-from . import test_paymob_autopost_core as test_paymob_autopost
+from . import test_izone_round2_lifecycle

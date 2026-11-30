@@ -1,5 +1,7 @@
 import logging
 
+from odoo.exceptions import UserError
+
 from . import lifecycle_logger as llog
 from .shopify_datetime import parse_shopify_datetime
 
@@ -230,13 +232,25 @@ class ShopifyFulfillmentService:
                 continue
             if not any(self._ml_done_qty(ml) > 0 for ml in picking.move_line_ids):
                 continue
-            res = picking.button_validate()
+            res = picking.with_context(skip_sms=True).button_validate()
             if isinstance(res, dict) and res.get("res_model") == "stock.backorder.confirmation":
                 ctx = dict(res.get("context") or {})
+                ctx["skip_sms"] = True
                 wizard = self.env["stock.backorder.confirmation"].with_context(**ctx).create(
                     {"pick_ids": [(6, 0, picking.ids)]}
                 )
                 wizard.process()
+            elif isinstance(res, dict) and res.get("res_model"):
+                raise UserError(
+                    "Picking %s was not validated: unexpected wizard %s."
+                    % (picking.display_name, res.get("res_model"))
+                )
+            picking.invalidate_recordset(["state"])
+            if picking.state != "done":
+                raise UserError(
+                    "Picking %s is %s after validation; expected done."
+                    % (picking.display_name, picking.state)
+                )
             validated |= picking
         return validated
 
@@ -531,8 +545,11 @@ class ShopifyFulfillmentService:
 
         open_pickings = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
         if use_transit:
-            shipment = self.env["izone.shipment"].for_order(order)
-            validated = shipment.handover_pickings(open_pickings)
+            shipment = self.env["izone.shipment"].on_shopify_marked_fulfilled_ready_for_bosta(order)
+            # Shopify Fulfilled is warehouse readiness only. Physical stock
+            # handover is exclusively driven by an authenticated carrier
+            # pickup event.
+            validated = self.env["stock.picking"]
             self._mark_processed(order, new_ids)
             self._mark_shopify_origin(order)
             delivery_completed = self._delivery_completed(order, store)
@@ -540,6 +557,10 @@ class ShopifyFulfillmentService:
             validated = self._validate_pickings_with_done(open_pickings)
             self._mark_processed(order, new_ids)
             self._mark_shopify_origin(order)
+            if "izone.shipment" in self.env:
+                self.env["izone.shipment"].sync_recorded_customer_delivery_from_stock(
+                    order, source="fulfillment_direct_out"
+                )
             delivery_completed = self._delivery_completed(order, store)
         step = llog.STEP_FULFILLMENT_APPLIED if is_full else llog.STEP_PARTIAL_FULFILLMENT_APPLIED
         trace.step(

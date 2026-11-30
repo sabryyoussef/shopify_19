@@ -5,9 +5,25 @@ from odoo.exceptions import UserError
 class SaleOrder(models.Model):
     _inherit = "sale.order"
 
+    def action_confirm(self):
+        """FIX-002: keep the original Shopify order date on confirmation.
+
+        sale.order._prepare_confirmation_values() resets date_order to now;
+        for Shopify orders date_order is Shopify ``created_at`` and must be
+        preserved (operational dates of pickings/invoices are unaffected).
+        """
+        keep = {o.id: o.date_order for o in self if o.shopify_order_id and o.date_order}
+        res = super().action_confirm()
+        for order in self:
+            original = keep.get(order.id)
+            if original and order.date_order != original:
+                order.date_order = original
+        return res
+
     shopify_order_id = fields.Char(
         string="Shopify Order ID",
         index=True,
+        copy=False,
         help="ID of the corresponding order in Shopify used for idempotent imports.",
     )
     shopify_instance_id = fields.Many2one(
@@ -116,6 +132,12 @@ class SaleOrder(models.Model):
         index=True,
         copy=False,
         help="Posta COD cash collection status. Payment is registered only when Collected.",
+    )
+    posta_is_cod_order = fields.Boolean(
+        string="Is COD Order",
+        compute="_compute_posta_is_cod_order",
+        help="Display-only: Shopify payment gateway is Cash on Delivery. Not stored; "
+        "drives visibility of the COD collection status (WP4 UAT).",
     )
     posta_collected_amount = fields.Monetary(
         string="Posta Collected Amount",
@@ -615,13 +637,17 @@ class SaleOrder(models.Model):
             "target": "current",
         }
 
-    _sql_constraints = [
-        (
-            "shopify_order_unique",
-            "unique(shopify_order_id)",
-            "Shopify order already imported.",
-        )
-    ]
+    # WP1: Odoo 19 ignores ``_sql_constraints``; the legacy
+    # unique(shopify_order_id) was never created in the database.
+    # One Odoo order per (store, Shopify order id). Orders without a Shopify id
+    # (manual, reopen replacement, exchange) are not constrained. Orders with a
+    # Shopify id but no store are grouped under store 0 so they cannot duplicate
+    # each other either.
+    _shopify_order_store_uniq = models.UniqueIndex(
+        "(COALESCE(shopify_instance_id, 0), shopify_order_id) "
+        "WHERE shopify_order_id IS NOT NULL AND shopify_order_id <> ''",
+        "This Shopify order is already imported for this store.",
+    )
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -645,3 +671,15 @@ class SaleOrder(models.Model):
                 rec.user_id = shopify_user_id
         return records
 
+
+class SaleOrderPostaCodDisplay(models.Model):
+    _inherit = "sale.order"
+
+    @api.depends("shopify_payment_gateway")
+    def _compute_posta_is_cod_order(self):
+        # Same gateway rule as account.payment._is_cod_order (display only).
+        for order in self:
+            gw = (order.shopify_payment_gateway or "").lower()
+            order.posta_is_cod_order = bool(gw) and (
+                "cod" in gw or "cash_on_delivery" in gw or "cash on delivery" in gw
+            )

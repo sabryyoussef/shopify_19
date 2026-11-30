@@ -9,6 +9,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 from ..services import lifecycle_logger as llog
+from ..services.retry_policy import is_db_concurrency_conflict
 
 
 _logger = logging.getLogger(__name__)
@@ -300,6 +301,14 @@ class ShopifyWebhookHandler(models.AbstractModel):
             self._route_operation(store, op, payload, shop_domain, webhook_id, corr, trace)
             self.mark_webhook_event_status(event, "processed")
         except Exception as exc:
+            if is_db_concurrency_conflict(exc):
+                # WP1-F2: do not persist a 'failed' event for a concurrency
+                # conflict; the caller rolls the whole transaction back (incl.
+                # the event row) and answers with a retryable status so the
+                # Shopify redelivery (same webhook id) is processed, not deduped.
+                trace.step(llog.STEP_FAILURE, status="retry", level=logging.WARNING,
+                           msg="db concurrency conflict: %s" % type(exc).__name__)
+                raise
             self.mark_webhook_event_status(event, "failed", str(exc))
             trace.step(llog.STEP_FAILURE, status="failed", level=logging.ERROR, msg=str(exc))
             raise

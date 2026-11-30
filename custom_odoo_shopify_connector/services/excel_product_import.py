@@ -15,6 +15,7 @@ import io
 import logging
 
 from odoo import _
+from .sku_matching import is_ambiguous, only_archived
 
 _logger = logging.getLogger(__name__)
 
@@ -142,7 +143,19 @@ def import_products_from_excel(env, file_content_base64, filename=""):
             # Find existing by SKU or by name
             variant = env["product.product"].browse()
             if sku:
-                variant = env["product.product"].search([("default_code", "=", sku)], limit=1)
+                variant = env["product.product"].with_context(active_test=False).search(
+                    [("default_code", "=", sku)]
+                )
+                if is_ambiguous(variant.mapped("product_tmpl_id").ids):
+                    raise ValueError(
+                        "ambiguous_product_sku sku=%s candidate_product_ids=%s" % (sku, variant.ids)
+                    )
+                if only_archived([v.active and v.product_tmpl_id.active for v in variant]):
+                    raise ValueError(
+                        "archived_product_sku sku=%s archived_product_ids=%s" % (sku, variant.ids)
+                    )
+                variant = variant.filtered("active")[:1]
+                variant = variant[:1]
             template = variant.product_tmpl_id if variant else ProductTemplate.search([("name", "=", name)], limit=1)
 
             vals = {

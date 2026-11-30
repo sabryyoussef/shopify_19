@@ -219,6 +219,13 @@ class OrderUpdateService:
         if norm == "delivered" or status_token == "delivered":
             Shipment.on_shopify_shipment_status(order, "delivered")
             return
+        # Shopify shipment status strings (picked up, in transit, etc.) are not
+        # proof of warehouse handover — never authorize WH→Transit stock moves.
+        from odoo.addons.izone_shipping_workflow.services import lifecycle_core as iz_lc
+
+        normalized = iz_lc.normalize_status(status_token) or iz_lc.normalize_status(norm)
+        if normalized == iz_lc.STATE_HANDED:
+            return
         Shipment.apply_carrier_status(
             order,
             status_token,

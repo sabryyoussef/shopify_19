@@ -5,6 +5,8 @@ from odoo import _, fields
 from odoo.exceptions import UserError
 
 from .shopify_datetime import payload_created_at
+from .tax_rate import shopify_rate_percent
+from .shipping_amounts import shipping_amounts
 
 from . import lifecycle_logger as llog
 
@@ -340,9 +342,13 @@ class OrderImportService:
                 sale_order, store, payload=order_data, workflow=workflow,
                 correlation_id=correlation_id,
             )
-            fulfillment_service.handle_fulfillment(
+            fulfillment_result = fulfillment_service.handle_fulfillment(
                 sale_order, store, payload=order_data or {}, correlation_id=correlation_id
             )
+            if fulfillment_result.get("delivery_completed"):
+                self.trigger_invoice_on_delivery(
+                    sale_order, store, correlation_id=correlation_id
+                )
             # Cron imports run as OdooBot; workflow/invoice steps may reset salesperson — enforce store mapping again.
             shop_user = store._resolve_import_order_salesperson_user()
             if shop_user:
@@ -379,7 +385,7 @@ class OrderImportService:
         shopify_total = _f(payload.get("total_price"))
         shopify_tax = _f(payload.get("total_tax"))
         shopify_ship = sum(
-            _f(s.get("discounted_price") if s.get("discounted_price") not in (None, "") else s.get("price"))
+            shipping_amounts(s)[2]
             for s in (payload.get("shipping_lines") or [])
             if not s.get("is_removed")
         )
@@ -846,14 +852,10 @@ class OrderImportService:
 
         # Shopify tax_lines can contain multiple entries; sum their rates and
         # the actual amounts charged.
-        total_rate = 0.0
+        total_rate = shopify_rate_percent(tax_lines)
         total_tax_amount = 0.0
         name_hint = None
         for tax in tax_lines:
-            try:
-                total_rate += float(tax.get("rate") or 0.0) * 100.0
-            except (TypeError, ValueError):
-                pass
             total_tax_amount += self._shopify_tax_line_amount(tax)
             if not name_hint:
                 name_hint = tax.get("title")
@@ -957,8 +959,23 @@ class OrderImportService:
             return "manual"
         return "unknown"
 
-    @staticmethod
-    def _delivery_completed(order):
+    def _delivery_completed(self, order, store=None):
+        """True when the order is invoicing-ready for on_delivery workflows.
+
+        With iZone transit, Shopify Fulfilled / WH handover is not customer
+        delivery; only ``izone_customer_delivery_completed()`` counts.
+        Legacy stores (``shopify_fulfillment_means_customer_delivery``) keep the
+        outgoing-picking-done rule.
+        """
+        if not order:
+            return False
+        store = store or (
+            order.shopify_instance_id if "shopify_instance_id" in order._fields else None
+        )
+        if "izone.shipment" in self.env:
+            Shipment = self.env["izone.shipment"]
+            if Shipment._use_transit_flow(order=order, store=store):
+                return order.izone_customer_delivery_completed()
         pickings = order.picking_ids.filtered(
             lambda p: p.picking_type_code == "outgoing"
         )
@@ -1053,7 +1070,9 @@ class OrderImportService:
 
         # Invoice timing: COD (or any workflow set to on_delivery) must wait for
         # a completed delivery before creating/posting the invoice.
-        if workflow.invoice_timing == "on_delivery" and not self._delivery_completed(order):
+        if workflow.invoice_timing == "on_delivery" and not self._delivery_completed(
+            order, store
+        ):
             plan["create_invoice"] = False
             plan["post_invoice"] = False
             plan["reason"] = (plan["reason"] + " await_delivery").strip()
@@ -1267,20 +1286,55 @@ class OrderImportService:
 
         # STEP 3: Create invoice
         if plan["create_invoice"] and order.state in ("sale", "done"):
+            if workflow.create_invoice and not workflow.sales_journal_id:
+                trace.step(
+                    llog.STEP_INVOICE_DECISION,
+                    so=order.name,
+                    status="blocked",
+                    level=logging.WARNING,
+                    msg="missing_sales_journal fail_closed",
+                )
+                self._log(
+                    store,
+                    _(
+                        "Sale order %s not invoiced: workflow '%s' has no sales "
+                        "journal configured (fail closed, no fallback journal)."
+                    )
+                    % (order.name, workflow.display_name),
+                    payload_data,
+                    "failed",
+                )
+                plan["create_invoice"] = False
+                plan["post_invoice"] = False
             existing_invoices = order.invoice_ids.filtered(
                 lambda m: m.move_type == "out_invoice" and m.state != "cancel"
             )
             if existing_invoices:
                 invoices = existing_invoices
-            else:
+            elif plan["create_invoice"]:
                 try:
                     invoices = order._create_invoices()
 
                     # Optionally force accounting date and sales journal
                     if invoices:
                         if workflow.force_accounting_date and order.date_order:
-                            for inv in invoices:
-                                inv.invoice_date = fields.Date.to_date(order.date_order)
+                            # FIX-002: never backdate automatically. The order
+                            # date is applied only when it is not earlier than
+                            # today (company/user calendar); otherwise Odoo's
+                            # normal posting date (today) is kept.
+                            order_day = fields.Datetime.context_timestamp(
+                                order, order.date_order
+                            ).date()
+                            if order_day >= fields.Date.context_today(order):
+                                for inv in invoices:
+                                    inv.invoice_date = order_day
+                            else:
+                                _logger.info(
+                                    "force_accounting_date not applied to %s: order date %s "
+                                    "is in the past (no automatic backdating)",
+                                    order.name,
+                                    order_day,
+                                )
                         if workflow.sales_journal_id:
                             invoices.write({"journal_id": workflow.sales_journal_id.id})
 
@@ -1302,7 +1356,7 @@ class OrderImportService:
                     return
 
         # STEP 4: Validate invoice
-        if plan["post_invoice"] and invoices:
+        if plan["post_invoice"] and plan["create_invoice"] and invoices:
             invoices = invoices.filtered(lambda m: m.state == "draft")
             if invoices:
                 try:
@@ -1558,7 +1612,13 @@ class OrderImportService:
         keeps payment gated. This proves *fulfillment completed != payment
         collected*.
         """
-        if not (order and store) or not self._delivery_completed(order):
+        if not (order and store):
+            return False
+        if "izone.shipment" in self.env:
+            self.env["izone.shipment"].sync_recorded_customer_delivery_from_stock(
+                order, source="invoice_on_delivery_hook"
+            )
+        if not self._delivery_completed(order, store):
             return False
 
         # A plain fulfillment event carries no collection evidence, so default to

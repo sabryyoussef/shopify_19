@@ -231,7 +231,7 @@ class ShopifyProductQueue(models.Model):
             [(l.id, l.store_id.id, l.shopify_product_id, l.state) for l in lines], outside
         )
         to_reopen = Line.browse(reopen_ids)
-        vals = {"state": "pending", "message": False}
+        vals = {"state": "pending", "message": False, "needs_review": False, "review_reason": False}
         try:
             with self.env.cr.savepoint():
                 to_reopen.write(vals)

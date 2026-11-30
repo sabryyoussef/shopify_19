@@ -18,11 +18,14 @@ from ..services.order_service import OrderService
 from ..services.order_update_service import OrderUpdateService
 from ..services.refund_sync_service import RefundSyncService
 
+from .shopify_fulfillment_test_support import set_go_live_cutoff, stamp_fulfillment, stamp_fulfillments
+
 
 @tagged("post_install", "-at_install", "shopify_wp_p1p2")
 class TestWpCReturnOnCancelAfterShip(TransactionCase):
     def setUp(self):
         super().setUp()
+        set_go_live_cutoff(self.env)
         self.warehouse = self.env["stock.warehouse"].search([], limit=1)
         self.stock_location = self.warehouse.lot_stock_id
         self.store = self.env["shopify.store"].sudo().create(
@@ -33,6 +36,7 @@ class TestWpCReturnOnCancelAfterShip(TransactionCase):
                 "active": True,
                 "refund_restock_mode": "odoo_restock",
                 "default_return_warehouse_id": self.warehouse.id,
+                "shopify_fulfillment_means_customer_delivery": True,
             }
         )
         self.partner = self.env["res.partner"].create({"name": "WPC Customer"})
@@ -74,15 +78,17 @@ class TestWpCReturnOnCancelAfterShip(TransactionCase):
             {
                 "id": "wpc-order-1",
                 "fulfillment_status": "fulfilled",
-                "fulfillments": [
-                    {
-                        "id": 9001,
-                        "location_id": 1,
-                        "line_items": [
-                            {"variant_id": "70001", "sku": "WPC-SKU", "quantity": 2}
-                        ],
-                    }
-                ],
+                "fulfillments": stamp_fulfillments(
+                    [
+                        {
+                            "id": 9001,
+                            "location_id": 1,
+                            "line_items": [
+                                {"variant_id": "70001", "sku": "WPC-SKU", "quantity": 2}
+                            ],
+                        }
+                    ]
+                ),
             },
         )
         self.assertTrue(res["delivery_completed"], "fixture setup must fully deliver")
@@ -199,6 +205,7 @@ class TestWpDShippingAddressSync(TransactionCase):
 class TestWpEInboundTracking(TransactionCase):
     def setUp(self):
         super().setUp()
+        set_go_live_cutoff(self.env)
         self.warehouse = self.env["stock.warehouse"].search([], limit=1)
         self.stock_location = self.warehouse.lot_stock_id
         self.store = self.env["shopify.store"].sudo().create(
@@ -207,6 +214,7 @@ class TestWpEInboundTracking(TransactionCase):
                 "shop_url": "https://wpe.myshopify.com",
                 "access_token": "dummy",
                 "active": True,
+                "shopify_fulfillment_means_customer_delivery": True,
             }
         )
         self.partner = self.env["res.partner"].create({"name": "WPE Customer"})
@@ -249,16 +257,18 @@ class TestWpEInboundTracking(TransactionCase):
             {
                 "id": "wpe-order-1",
                 "fulfillment_status": "fulfilled",
-                "fulfillments": [
-                    {
-                        "id": 9101,
-                        "location_id": 1,
-                        "tracking_number": "TRK-123",
-                        "line_items": [
-                            {"variant_id": "70002", "sku": "WPE-SKU", "quantity": 1}
-                        ],
-                    }
-                ],
+                "fulfillments": stamp_fulfillments(
+                    [
+                        {
+                            "id": 9101,
+                            "location_id": 1,
+                            "tracking_number": "TRK-123",
+                            "line_items": [
+                                {"variant_id": "70002", "sku": "WPE-SKU", "quantity": 1}
+                            ],
+                        }
+                    ]
+                ),
             },
         )
         picking = self.order.picking_ids.filtered(lambda p: p.state == "done")
@@ -272,16 +282,18 @@ class TestWpEInboundTracking(TransactionCase):
             {
                 "id": "wpe-order-1",
                 "fulfillment_status": "fulfilled",
-                "fulfillments": [
-                    {
-                        "id": 9102,
-                        "location_id": 1,
-                        "tracking_numbers": ["TRK-A", "TRK-B"],
-                        "line_items": [
-                            {"variant_id": "70002", "sku": "WPE-SKU", "quantity": 1}
-                        ],
-                    }
-                ],
+                "fulfillments": stamp_fulfillments(
+                    [
+                        {
+                            "id": 9102,
+                            "location_id": 1,
+                            "tracking_numbers": ["TRK-A", "TRK-B"],
+                            "line_items": [
+                                {"variant_id": "70002", "sku": "WPE-SKU", "quantity": 1}
+                            ],
+                        }
+                    ]
+                ),
             },
         )
         picking = self.order.picking_ids.filtered(lambda p: p.state == "done")
@@ -296,16 +308,18 @@ class TestWpEInboundTracking(TransactionCase):
             {
                 "id": "wpe-order-1",
                 "fulfillment_status": "fulfilled",
-                "fulfillments": [
-                    {
-                        "id": 9103,
-                        "location_id": 1,
-                        "tracking_number": "TRK-NEW",
-                        "line_items": [
-                            {"variant_id": "70002", "sku": "WPE-SKU", "quantity": 1}
-                        ],
-                    }
-                ],
+                "fulfillments": stamp_fulfillments(
+                    [
+                        {
+                            "id": 9103,
+                            "location_id": 1,
+                            "tracking_number": "TRK-NEW",
+                            "line_items": [
+                                {"variant_id": "70002", "sku": "WPE-SKU", "quantity": 1}
+                            ],
+                        }
+                    ]
+                ),
             },
         )
         picking.invalidate_recordset()

@@ -1,5 +1,7 @@
 import logging
 
+import psycopg2.errors
+
 from odoo import _
 from odoo.exceptions import ValidationError
 from odoo.tools import float_round
@@ -8,6 +10,14 @@ from .discount_flags import codes_on_order_enabled, metadata_enabled, phase_a_en
 from .discount_metadata_service import DiscountMetadataService
 from .discount_normalizer import DiscountNormalizer
 from .shopify_datetime import payload_created_at
+from .partner_matching import email_match_value, normalize_eg_phone, phone_match_decision
+from .shipping_amounts import shipping_amounts
+
+
+class ShopifyOrderConcurrentImport(Exception):
+    """WP1: a concurrent transaction committed this Shopify order (or its
+    mapping) but the row is not visible in our snapshot. The current
+    transaction must be rolled back and retried; nothing was created."""
 
 _logger = logging.getLogger(__name__)
 
@@ -26,7 +36,18 @@ class OrderService:
         client_ref = "SHOPIFY-%s" % shopify_order_id if shopify_order_id else False
 
         if shopify_order_id:
-            existing = SaleOrder.search([("shopify_order_id", "=", str(shopify_order_id))], limit=1)
+            # WP1: scope by store first (uniqueness is per store), then fall
+            # back to legacy orders imported without a store.
+            sid = str(shopify_order_id)
+            if store:
+                existing = SaleOrder.search(
+                    [("shopify_order_id", "=", sid), ("shopify_instance_id", "=", store.id)], limit=1
+                )
+                if existing:
+                    return existing
+            existing = SaleOrder.search(
+                [("shopify_order_id", "=", sid), ("shopify_instance_id", "=", False)], limit=1
+            )
             if existing:
                 return existing
 
@@ -44,11 +65,61 @@ class OrderService:
                 return mapping.odoo_order_id
 
         if client_ref:
-            existing = SaleOrder.search([("client_order_ref", "=", client_ref)], limit=1)
+            ref_domain = [("client_order_ref", "=", client_ref)]
+            if store:
+                ref_domain.append(("shopify_instance_id", "in", [store.id, False]))
+            existing = SaleOrder.search(ref_domain, limit=1)
             if existing:
                 return existing
 
         return False
+
+    # WP1 constraint names (Odoo 19: "<table>_<attribute name without leading _>")
+    SO_UNIQUE_CONSTRAINT = "sale_order_shopify_order_store_uniq"
+    MAP_UNIQUE_CONSTRAINT = "shopify_order_map_shopify_order_map_unique"
+
+    def _lock_shopify_order(self, store, shopify_order_id):
+        """Serialize concurrent imports of the same Shopify order (same store)
+        for the rest of the current transaction."""
+        if not shopify_order_id:
+            return
+        key = "shopify_order:%s:%s" % (store.id if store else 0, shopify_order_id)
+        self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
+
+    @staticmethod
+    def _is_unique_violation(exc, constraint_name):
+        if not isinstance(exc, psycopg2.errors.UniqueViolation):
+            return False
+        diag = getattr(exc, "diag", None)
+        return bool(diag and diag.constraint_name == constraint_name)
+
+    def _create_order_record(self, order_vals, payload, store):
+        """Create the sale.order in a savepoint. If a concurrent transaction
+        won the race (our unique index fired), return the existing order."""
+        SaleOrder = self.env["sale.order"]
+        try:
+            with self.env.cr.savepoint():
+                return SaleOrder.create(order_vals), True
+        except psycopg2.errors.UniqueViolation as exc:
+            if not self._is_unique_violation(exc, self.SO_UNIQUE_CONSTRAINT):
+                raise
+            existing = False
+            for _attempt in range(2):
+                self.env.invalidate_all()
+                existing = self._find_existing_order(payload, store)
+                if existing:
+                    break
+            if not existing:
+                raise ShopifyOrderConcurrentImport(
+                    "Shopify order %s (store %s) was committed by a concurrent transaction "
+                    "that is not visible in this snapshot; retry in a new transaction"
+                    % (payload.get("id"), store.id if store else 0)
+                ) from exc
+            _logger.info(
+                "Shopify order %s already imported (concurrent create); reusing %s",
+                payload.get("id"), existing.name,
+            )
+            return existing, False
 
     def _build_order_vals(self, payload, store, partner):
         shopify_order_id = payload.get("id")
@@ -180,15 +251,37 @@ class OrderService:
         return shopify_user.id if shopify_user else False
 
     def _ensure_order_mapping(self, store, shopify_order_id, order):
+        """Get-or-create the (store, shopify_order_id) mapping. Never creates
+        a second mapping; a concurrent duplicate is absorbed via savepoint."""
         if not (store and shopify_order_id):
             return
-        self.env["shopify.order.map"].sudo().create(
-            {
-                "store_id": store.id,
-                "shopify_order_id": str(shopify_order_id),
-                "odoo_order_id": order.id,
-            }
-        )
+        Map = self.env["shopify.order.map"].sudo()
+        domain = [("store_id", "=", store.id), ("shopify_order_id", "=", str(shopify_order_id))]
+        existing = Map.search(domain, limit=1)
+        if existing:
+            return existing
+        try:
+            with self.env.cr.savepoint():
+                return Map.create(
+                    {
+                        "store_id": store.id,
+                        "shopify_order_id": str(shopify_order_id),
+                        "odoo_order_id": order.id,
+                    }
+                )
+        except psycopg2.errors.UniqueViolation as exc:
+            if not self._is_unique_violation(exc, self.MAP_UNIQUE_CONSTRAINT):
+                raise
+            for _attempt in range(2):
+                self.env.invalidate_all()
+                found = Map.search(domain, limit=1)
+                if found:
+                    return found
+            raise ShopifyOrderConcurrentImport(
+                "Shopify order map (store %s, order %s) was committed by a concurrent transaction "
+                "that is not visible in this snapshot; retry in a new transaction"
+                % (store.id, shopify_order_id)
+            ) from exc
 
     def _sku_product_candidates(self, sku):
         """Return every product.product that currently holds this default_code."""
@@ -393,8 +486,14 @@ class OrderService:
             return items
 
         allocated = 0.0
+        # Remainder goes to the last line with value, never to a zero-priced
+        # (gift) line where a discount percentage cannot represent it.
+        last_idx = max(i for i, total in enumerate(line_totals) if total > 0)
         for idx, item in enumerate(items):
-            if idx == len(items) - 1:
+            if not line_totals[idx]:
+                item["_odoo_order_discount_share"] = 0.0
+                continue
+            if idx == last_idx:
                 share = float_round(order_total_discount - allocated, 2)
             else:
                 share = float_round(order_total_discount * (line_totals[idx] / base), 2)
@@ -553,14 +652,19 @@ class OrderService:
         return vals_map
 
     def _shipping_line_price(self, ship):
-        """Net shipping price: prefer the discounted price when Shopify sends it."""
-        price = ship.get("discounted_price")
-        if price in (None, ""):
-            price = ship.get("price")
-        try:
-            return float_round(float(price or 0.0), 2)
-        except (TypeError, ValueError):
-            return 0.0
+        """Net shipping price (original price minus shipping discount)."""
+        return shipping_amounts(ship)[2]
+
+    def _shipping_tax_vals(self, taxes):
+        sale_line_model = self.env["sale.order.line"]
+        if "tax_ids" in sale_line_model._fields:
+            return {"tax_ids": [(6, 0, taxes.ids)]}
+        if "tax_id" in sale_line_model._fields:
+            return {"tax_id": [(6, 0, taxes.ids)]}
+        return {}
+
+    def _shipping_discount_name(self, title):
+        return _("Shipping discount: %s") % (title or _("Shipping"))
 
     def _create_shipping_lines(self, order, store, payload):
         if not (store and store.delivery_product_id):
@@ -580,7 +684,7 @@ class OrderService:
             # Skip shipping lines removed via Shopify order edit.
             if ship.get("is_removed"):
                 continue
-            price = self._shipping_line_price(ship)
+            gross, discount, _net = shipping_amounts(ship)
             # P7: map shipping tax explicitly from Shopify shipping tax_lines.
             # Always set tax_ids (even empty) so the delivery product's default
             # customer tax cannot silently re-tax shipping.
@@ -594,14 +698,22 @@ class OrderService:
                 "product_id": store.delivery_product_id.id,
                 "name": ship.get("title") or _("Shipping"),
                 "product_uom_qty": 1.0,
-                "price_unit": price,
+                "price_unit": gross,
             }
-            sale_line_model = self.env["sale.order.line"]
-            if "tax_ids" in sale_line_model._fields:
-                vals["tax_ids"] = [(6, 0, taxes.ids)]
-            elif "tax_id" in sale_line_model._fields:
-                vals["tax_id"] = [(6, 0, taxes.ids)]
+            vals.update(self._shipping_tax_vals(taxes))
             shipping_line_vals.append(vals)
+            if discount > 0:
+                # Keep the shipping discount as its own line: gross shipping and
+                # discount stay visible separately; the sum equals Shopify net.
+                disc_vals = {
+                    "order_id": order.id,
+                    "product_id": store.delivery_product_id.id,
+                    "name": self._shipping_discount_name(ship.get("title")),
+                    "product_uom_qty": 1.0,
+                    "price_unit": -discount,
+                }
+                disc_vals.update(self._shipping_tax_vals(taxes))
+                shipping_line_vals.append(disc_vals)
         if shipping_line_vals:
             self.env["sale.order.line"].create(shipping_line_vals)
 
@@ -628,16 +740,23 @@ class OrderService:
 
         taxes_included = bool(payload.get("taxes_included"))
         total_price = 0.0
+        total_discount = 0.0
         title = None
         taxes = self.env["account.tax"]
         for ship in active_lines:
-            total_price += self._shipping_line_price(ship)
+            gross, discount, _net = shipping_amounts(ship)
+            total_price += gross
+            total_discount += discount
             title = title or ship.get("title")
             if self.import_service:
                 taxes |= self.import_service.get_taxes_for_line(
                     store, ship, taxes_included=taxes_included
                 )
         total_price = float_round(total_price, 2)
+        total_discount = float_round(total_discount, 2)
+        discount_lines = existing.filtered(lambda l: l.price_unit < 0)
+        existing = existing - discount_lines
+        self._sync_shipping_discount_line(order, store, discount_lines, total_discount, title, taxes)
 
         if existing:
             line = existing[0]
@@ -648,11 +767,7 @@ class OrderService:
                 vals["price_unit"] = total_price
             if title and line.name != title:
                 vals["name"] = title
-            sale_line_model = self.env["sale.order.line"]
-            if "tax_ids" in sale_line_model._fields:
-                vals["tax_ids"] = [(6, 0, taxes.ids)]
-            elif "tax_id" in sale_line_model._fields:
-                vals["tax_id"] = [(6, 0, taxes.ids)]
+            vals.update(self._shipping_tax_vals(taxes))
             if vals:
                 line.write(vals)
             extra = existing[1:]
@@ -666,11 +781,29 @@ class OrderService:
                 "product_uom_qty": 1.0,
                 "price_unit": total_price,
             }
-            sale_line_model = self.env["sale.order.line"]
-            if "tax_ids" in sale_line_model._fields:
-                vals["tax_ids"] = [(6, 0, taxes.ids)]
-            elif "tax_id" in sale_line_model._fields:
-                vals["tax_id"] = [(6, 0, taxes.ids)]
+            vals.update(self._shipping_tax_vals(taxes))
+            self.env["sale.order.line"].create(vals)
+
+    def _sync_shipping_discount_line(self, order, store, discount_lines, total_discount, title, taxes):
+        """Keep one negative delivery line equal to the Shopify shipping discount."""
+        if total_discount <= 0:
+            if discount_lines:
+                discount_lines.write({"product_uom_qty": 0.0})
+            return
+        vals = {"product_uom_qty": 1.0, "price_unit": -total_discount}
+        vals.update(self._shipping_tax_vals(taxes))
+        if discount_lines:
+            discount_lines[0].write(vals)
+            if discount_lines[1:]:
+                discount_lines[1:].write({"product_uom_qty": 0.0})
+        else:
+            vals.update(
+                {
+                    "order_id": order.id,
+                    "product_id": store.delivery_product_id.id,
+                    "name": self._shipping_discount_name(title),
+                }
+            )
             self.env["sale.order.line"].create(vals)
 
     def _address_display_name(self, address, fallback=""):
@@ -787,6 +920,7 @@ class OrderService:
         self.reset_discount_plan()
 
         shopify_order_id = payload.get("id")
+        self._lock_shopify_order(store, shopify_order_id)
         existing = self._find_existing_order(payload, store)
         if existing:
             shopify_user_id = self._resolve_shopify_user_id(store)
@@ -809,7 +943,9 @@ class OrderService:
         )
 
         order_vals = self._build_order_vals(payload, store, partner)
-        order = SaleOrder.create(order_vals)
+        order, created = self._create_order_record(order_vals, payload, store)
+        if not created:
+            return order
 
         # WP-G: currency_id is a computed/stored field (depends on company_id,
         # among others); setting it inside the create() vals gets clobbered by
@@ -848,6 +984,28 @@ class OrderService:
         self._persist_discount_metadata(order, payload)
         return order
 
+    def _match_partner_by_phone(self, phone, name):
+        """Phone helps only together with the same name; never merge on phone alone.
+
+        Egyptian formats (+20 / 0020 / 0, spaces, dashes) are normalized first.
+        Several same-name partners on one number -> review (ambiguous_partner_phone).
+        """
+        Partner = self.env["res.partner"]
+        target = normalize_eg_phone(phone)
+        if not target:
+            return Partner.browse()
+        tail = target[-7:]
+        pattern = "%" + "%".join(tail)  # tolerate separators between digits
+        pool = Partner.search([("phone", "=ilike", pattern), ("parent_id", "=", False)], limit=200)
+        matches = pool.filtered(lambda p: normalize_eg_phone(p.phone) == target)
+        action, partner_id = phone_match_decision([(p.id, p.name) for p in matches], name)
+        if action == "review":
+            raise ValidationError(
+                _("ambiguous_partner_phone phone=%(phone)s name=%(name)s candidate_partner_ids=%(ids)s")
+                % {"phone": target, "name": name, "ids": matches.ids}
+            )
+        return Partner.browse(partner_id) if partner_id else Partner.browse()
+
     def _get_or_create_partner(self, payload, customer, billing, shipping, store):
         Partner = self.env["res.partner"]
 
@@ -857,7 +1015,8 @@ class OrderService:
                 partner = store.default_pos_customer_id
                 return partner, partner, partner
 
-        shopify_customer_id = str((customer or {}).get("id") or "")
+        customer = customer or {}
+        shopify_customer_id = str(customer.get("id") or "")
         email = (customer.get("email") or payload.get("email") or payload.get("contact_email") or "").strip()
         phone = (customer.get("phone") or payload.get("phone") or "").strip()
         first_name = customer.get("first_name") or ""
@@ -871,9 +1030,11 @@ class OrderService:
                 limit=1,
             )
         if not partner and email:
-            partner = Partner.search([("email", "=", email), ("parent_id", "=", False)], limit=1)
+            partner = Partner.search(
+                [("email", "=ilike", email_match_value(email)), ("parent_id", "=", False)], limit=1
+            )
         if not partner and phone:
-            partner = Partner.search([("phone", "=", phone), ("parent_id", "=", False)], limit=1)
+            partner = self._match_partner_by_phone(phone, name)
         if partner and partner.parent_id:
             partner = partner.commercial_partner_id
 

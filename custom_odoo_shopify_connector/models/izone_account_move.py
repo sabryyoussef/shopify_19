@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo import api, fields, models
 
 
 class AccountMove(models.Model):
@@ -21,32 +20,6 @@ class AccountMove(models.Model):
         readonly=True,
         index="btree_not_null",
     )
-
-    def action_post(self):
-        for move in self:
-            adj = move.shopify_adjustment_id
-            if not adj or adj.category not in ("paymob_discount", "paymob_commission"):
-                continue
-            adj._check_paymob_document()
-            if adj.category == "paymob_commission" and adj.paymob_reconciliation_id._settled_payout_lines():
-                raise UserError(_("Commission already recognized by a posted payout."))
-            if adj.category == "paymob_discount":
-                if move.move_type != "out_refund":
-                    raise UserError(_("Legacy clearing-only campaign document requires correction before posting."))
-                recon = adj.paymob_reconciliation_id
-                gap = recon._discount_invoice_total(adj.sale_order_id) - recon._merchant_collected()
-                if gap < move.amount_total - 0.01:
-                    raise UserError(_("Invoice discount changed; review this campaign credit before posting."))
-        result = super().action_post()
-        for move in self.filtered(lambda m: m.move_type == "out_refund" and m.shopify_adjustment_id.category == "paymob_discount"):
-            invoice = move.reversed_entry_id
-            lines = (invoice.line_ids | move.line_ids).filtered(
-                lambda l: l.account_id.account_type == "asset_receivable" and not l.reconciled
-            )
-            if invoice.state == "posted":
-                for account in lines.account_id:
-                    lines.filtered(lambda l: l.account_id == account).reconcile()
-        return result
 
     # Display-only Paymob breakdown. Source of truth remains sale.order.paymob_*.
     paymob_sale_order_id = fields.Many2one(

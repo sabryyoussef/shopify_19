@@ -8,6 +8,10 @@ from ..services.order_import_service import OrderImportService
 from ..services.order_service import OrderService
 from ..services.order_update_service import OrderUpdateService
 
+from odoo.addons.izone_shipping_workflow.tests.bosta_trusted import trusted_bosta_ingest
+
+from .shopify_fulfillment_test_support import set_go_live_cutoff, stamp_fulfillment
+
 
 @tagged("post_install", "-at_install", "izone_shipping_workflow")
 class TestIzoneShippingWorkflow(TransactionCase):
@@ -19,6 +23,14 @@ class TestIzoneShippingWorkflow(TransactionCase):
             "izone_shipping_workflow.use_transit", "True"
         )
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
+        set_go_live_cutoff(cls.env)
+        cls.env.company.write(
+            {
+                "stock_confirmation_type": "sms",
+                "stock_text_confirmation": True,
+                "has_received_warning_stock_sms": False,
+            }
+        )
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
         cls.transit = cls.env.ref("izone_shipping_workflow.stock_location_courier_transit")
 
@@ -140,21 +152,29 @@ class TestIzoneShippingWorkflow(TransactionCase):
     def _fulfill(self, order, product, qty=1, fid=6001):
         payload = {
             "fulfillments": [
-                {
-                    "id": fid,
-                    "location_id": 1,
-                    "line_items": [
-                        {
-                            "variant_id": self._vid(product),
-                            "sku": product.default_code,
-                            "quantity": qty,
-                        }
-                    ],
-                }
+                stamp_fulfillment(
+                    {
+                        "id": fid,
+                        "location_id": 1,
+                        "line_items": [
+                            {
+                                "variant_id": self._vid(product),
+                                "sku": product.default_code,
+                                "quantity": qty,
+                            }
+                        ],
+                    }
+                )
             ],
             "fulfillment_status": "fulfilled",
         }
         return self.fs.handle_fulfillment(order, self.store, payload)
+
+    def _bosta_handover(self, order, key=None):
+        shipment = self.env["izone.shipment"].search([("sale_order_id", "=", order.id)], limit=1)
+        self.assertTrue(shipment)
+        key = key or "test:bosta:handover:%s" % shipment.id
+        return trusted_bosta_ingest(shipment, key)
 
     def _product_line(self, order, product):
         return order.order_line.filtered(
@@ -178,17 +198,15 @@ class TestIzoneShippingWorkflow(TransactionCase):
         self.assertEqual(line.qty_delivered, 0.0)
         shipment = self.env["izone.shipment"].search([("sale_order_id", "=", order.id)], limit=1)
         self.assertTrue(shipment)
-        self.assertEqual(shipment.lifecycle_state, "handed_to_courier")
-        done_dest = order.picking_ids.filtered(lambda p: p.state == "done").mapped(
-            "location_dest_id"
-        )
-        self.assertIn(self.transit, done_dest)
+        self.assertEqual(shipment.lifecycle_state, "ready_for_bosta_pickup")
+        self.assertFalse(order.picking_ids.filtered(lambda p: p.state == "done"))
 
     def test_02_courier_delivered_increases_qty_delivered(self):
         product = self._product("SWF-B", "SWF-B", 9102)
         order = self._import_cod_order("swf02", product)
         line = self._product_line(order, product)
         self._fulfill(order, product)
+        self._bosta_handover(order, key="swf02-handover")
         Shipment = self.env["izone.shipment"]
         Shipment.on_shopify_shipment_status(order, "delivered")
         line.invalidate_recordset()
@@ -201,6 +219,7 @@ class TestIzoneShippingWorkflow(TransactionCase):
         order = self._import_cod_order("swf03", product)
         line = self._product_line(order, product)
         self._fulfill(order, product)
+        self._bosta_handover(order, key="swf03-handover")
         Shipment = self.env["izone.shipment"]
         Shipment.apply_carrier_status(
             order, "refused", carrier="posta", event_key="test:refused:swf03"
@@ -227,6 +246,7 @@ class TestIzoneShippingWorkflow(TransactionCase):
         order = self._import_cod_order("swf05", product)
         line = self._product_line(order, product)
         self._fulfill(order, product)
+        self._bosta_handover(order, key="swf05-handover")
         Shipment = self.env["izone.shipment"]
         key = "shopify:shipment_status:%s:delivered" % order.id
         Shipment.ingest_event(key, "shopify", "delivered", "delivered_to_customer", order=order)
@@ -242,6 +262,7 @@ class TestIzoneShippingWorkflow(TransactionCase):
         order = self._import_cod_order("swf06", product, line_id=990006)
         line = self._product_line(order, product)
         self._fulfill(order, product)
+        self._bosta_handover(order, key="swf06-handover")
         self.env["izone.shipment"].apply_carrier_status(
             order, "returned", carrier="posta", event_key="test:rts:swf06"
         )
@@ -282,6 +303,7 @@ class TestIzoneShippingWorkflow(TransactionCase):
         self._fulfill(order, product, fid=22829001)
         line.invalidate_recordset()
         self.assertEqual(line.qty_delivered, 0.0)
+        self._bosta_handover(order, key="swf22829-handover")
 
         self.env["izone.shipment"].apply_carrier_status(
             order,
