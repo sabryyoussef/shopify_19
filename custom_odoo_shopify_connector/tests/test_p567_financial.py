@@ -35,6 +35,14 @@ class TestP567Financial(TransactionCase):
         cls.cash_journal = cls.env["account.journal"].search(
             [("type", "=", "cash"), ("company_id", "=", cls.company.id)], limit=1
         )
+        cls.sales_journal = cls.env["account.journal"].create(
+            {
+                "name": "P567 Sales Journal",
+                "code": "P567",
+                "type": "sale",
+                "company_id": cls.company.id,
+            }
+        )
 
         # 10% customer tax the product defaults to — proves the double-tax fix:
         # even though the product carries a default 10% tax, a Shopify line whose
@@ -87,6 +95,7 @@ class TestP567Financial(TransactionCase):
                 "register_payment": True,
                 "invoice_timing": "immediate",
                 "require_payment_evidence": True,
+                "sales_journal_id": cls.sales_journal.id,
             }
         )
         cls.wf_cod = Wf.create(
@@ -98,6 +107,7 @@ class TestP567Financial(TransactionCase):
                 "register_payment": True,
                 "invoice_timing": "on_delivery",
                 "require_payment_evidence": True,
+                "sales_journal_id": cls.sales_journal.id,
             }
         )
         cls.wf_safe = Wf.create(
