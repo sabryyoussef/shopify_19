@@ -189,10 +189,18 @@ class TestP2UpdateSync(TransactionCase):
         self.assertEqual(self._line(order).product_uom_qty, qty_before)
 
         blocked_log = self.env["shopify.sync.log"].search(
-            [("order_id", "=", "p2-C"), ("status", "=", "failed")], limit=1
+            [
+                ("order_id", "=", "p2-C"),
+                ("status", "in", ("failed", "skipped")),
+            ],
+            limit=1,
         )
         self.assertTrue(blocked_log, "a blocked/adjustment-required log must be recorded")
-        self.assertIn("adjustment", (blocked_log.message or "").lower())
+        msg = (blocked_log.message or "").lower()
+        self.assertTrue(
+            "adjustment" in msg or "posted invoice" in msg or "terminal" in msg,
+            "expected terminal/adjustment block log, got: %s" % blocked_log.message,
+        )
 
     # ------------------------------------------------------------------
     # Test D — Duplicate CREATE

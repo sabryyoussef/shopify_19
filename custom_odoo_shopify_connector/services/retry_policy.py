@@ -3,6 +3,7 @@ import re
 from datetime import timedelta
 
 from odoo import fields
+from odoo.tools import config
 
 
 TRANSIENT_HTTP_STATUS_CODES = {408, 409, 423, 425, 429, 500, 502, 503, 504}
@@ -73,8 +74,15 @@ def classify_exception(exc):
     return transient, status_code, message
 
 
+def testing_fast_retry_enabled():
+    """Odoo --test-enable runs: avoid multi-minute HTTP backoff stalls."""
+    return bool(config.get("test_enable"))
+
+
 def backoff_seconds(attempt, base_seconds=30, max_seconds=1800, jitter_seconds=10):
     """Exponential backoff with bounded jitter."""
+    if testing_fast_retry_enabled():
+        return 0
     safe_attempt = max(1, int(attempt or 1))
     delay = min(max_seconds, base_seconds * (2 ** (safe_attempt - 1)))
     if jitter_seconds:

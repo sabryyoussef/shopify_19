@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from odoo.tests.common import TransactionCase
 
 from ..services.retry_policy import (
@@ -17,7 +19,15 @@ class TestRetryPolicy(TransactionCase):
         self.assertIn("429", message)
         self.assertIn(429, TRANSIENT_HTTP_STATUS_CODES)
 
-    def test_backoff_seconds_increases(self):
+    def test_backoff_seconds_zero_under_test_enable(self):
+        d1 = backoff_seconds(1, base_seconds=2, max_seconds=60, jitter_seconds=0)
+        self.assertEqual(d1, 0)
+
+    @patch(
+        "odoo.addons.custom_odoo_shopify_connector.services.retry_policy.config.get",
+        return_value=False,
+    )
+    def test_backoff_seconds_increases(self, _mock_cfg):
         d1 = backoff_seconds(1, base_seconds=2, max_seconds=60, jitter_seconds=0)
         d2 = backoff_seconds(2, base_seconds=2, max_seconds=60, jitter_seconds=0)
         d3 = backoff_seconds(3, base_seconds=2, max_seconds=60, jitter_seconds=0)
@@ -25,7 +35,11 @@ class TestRetryPolicy(TransactionCase):
         self.assertEqual(d2, 4)
         self.assertEqual(d3, 8)
 
-    def test_next_retry_at_returns_future(self):
+    @patch(
+        "odoo.addons.custom_odoo_shopify_connector.services.retry_policy.config.get",
+        return_value=False,
+    )
+    def test_next_retry_at_returns_future(self, _mock_cfg):
         # We can't freeze time reliably here; just assert ordering with jitter disabled.
         t1 = next_retry_at(1, base_seconds=1, max_seconds=10, jitter_seconds=0)
         t2 = next_retry_at(2, base_seconds=1, max_seconds=10, jitter_seconds=0)

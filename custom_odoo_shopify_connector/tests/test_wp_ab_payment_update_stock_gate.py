@@ -8,6 +8,8 @@ from ..services.order_service import OrderService
 from ..services.order_update_service import OrderUpdateService
 from ..services.fulfillment_service import ShopifyFulfillmentService
 
+from .shopify_payment_test_support import enrich_sale_transactions
+
 
 @tagged("post_install", "-at_install", "shopify_wp_ab")
 class TestWpABPaymentUpdateStockGate(TransactionCase):
@@ -22,6 +24,14 @@ class TestWpABPaymentUpdateStockGate(TransactionCase):
         cls.income = Account.search([("account_type", "=", "income")], limit=1)
         cls.bank_journal = cls.env["account.journal"].search(
             [("type", "=", "bank"), ("company_id", "=", cls.company.id)], limit=1
+        )
+        cls.shopify_sales_journal = cls.env["account.journal"].create(
+            {
+                "name": "WPAB Shopify Sales",
+                "code": "WPAS",
+                "type": "sale",
+                "company_id": cls.company.id,
+            }
         )
 
         cls.delivery_product = cls.env["product.product"].create(
@@ -58,6 +68,7 @@ class TestWpABPaymentUpdateStockGate(TransactionCase):
                 "register_payment": True,
                 "invoice_timing": "immediate",
                 "require_payment_evidence": True,
+                "sales_journal_id": cls.shopify_sales_journal.id,
             }
         )
         cls.wf_pending = Wf.create(
@@ -162,7 +173,7 @@ class TestWpABPaymentUpdateStockGate(TransactionCase):
                 }
             ],
             "shipping_lines": [],
-            "transactions": transactions or [],
+            "transactions": enrich_sale_transactions(transactions),
         }
 
     def _set_on_hand(self, qty):

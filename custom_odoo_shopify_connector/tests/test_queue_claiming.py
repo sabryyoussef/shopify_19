@@ -90,8 +90,10 @@ class TestQueueClaiming(TransactionCase):
             }
         )
 
-        def fake_import(_store, order_data, **_kwargs):
-            if order_data.get("id") == "fail":
+        def fake_import(*_args, order_data=None, **_kwargs):
+            if order_data is None and _args:
+                order_data = _args[1] if len(_args) > 1 else {}
+            if (order_data or {}).get("id") == "fail":
                 raise ValueError("boom")
             return True, None
 

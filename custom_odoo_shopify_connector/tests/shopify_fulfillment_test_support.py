@@ -10,6 +10,21 @@ def set_go_live_cutoff(env, value=GO_LIVE_CUTOFF):
     env["ir.config_parameter"].sudo().set_param(GO_LIVE_CUTOFF_PARAM, value)
 
 
+def configure_fulfillment_test_env(env, company):
+    """Align disposable UAT with P4 fulfillment matrix (direct delivery, no transit)."""
+    set_go_live_cutoff(env)
+    env["ir.config_parameter"].sudo().set_param(
+        "izone_shipping_workflow.use_transit", "False"
+    )
+    company.write(
+        {
+            "stock_confirmation_type": "sms",
+            "stock_text_confirmation": True,
+            "has_received_warning_stock_sms": False,
+        }
+    )
+
+
 def stamp_fulfillment(fulfillment):
     row = dict(fulfillment or {})
     row.setdefault("created_at", FULFILLMENT_CREATED_AT)

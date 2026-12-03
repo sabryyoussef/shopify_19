@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Fail-closed Paymob boundary and Shopify payment-reference matching."""
 import json
+import unittest
 
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
@@ -16,6 +17,8 @@ class TestPaymobSafetyGate(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        if "paymob.sync.account" not in cls.env:
+            raise unittest.SkipTest("petspot_paymob_sync not installed")
         cls.company = cls.env.company
         cls.account = cls.env["paymob.sync.account"].create(
             {
@@ -179,6 +182,8 @@ class TestPaymobExternalPaymentMatch(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        if "paymob.sync.account" not in cls.env:
+            raise unittest.SkipTest("petspot_paymob_sync not installed")
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.company = cls.env.company
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")

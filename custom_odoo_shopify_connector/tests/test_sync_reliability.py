@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from odoo.tests.common import TransactionCase
 
 from ..services.product_service import ProductService
@@ -6,6 +8,11 @@ from ..services.product_service import ProductService
 class TestSyncReliability(TransactionCase):
     def setUp(self):
         super().setUp()
+        self._metafields_patch = patch(
+            "odoo.addons.custom_odoo_shopify_connector.services.shopify_api.ShopifyAPI.get_product_metafields",
+            return_value=[],
+        )
+        self._metafields_patch.start()
         self.Store = self.env["shopify.store"].sudo()
         self.Partner = self.env["res.partner"].sudo()
         self.customer_sync = self.env["shopify.customer.sync"].sudo()
@@ -19,6 +26,10 @@ class TestSyncReliability(TransactionCase):
                 "webhook_secret": "secret",
             }
         )
+
+    def tearDown(self):
+        self._metafields_patch.stop()
+        super().tearDown()
 
     def test_customer_import_updates_existing_by_shopify_id(self):
         existing = self.Partner.create(

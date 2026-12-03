@@ -258,7 +258,12 @@ class ShopifyFulfillmentService:
         """WP-E: write Shopify fulfillment tracking number(s) onto the
         outgoing picking(s) (and per-package tracking when Shopify reports
         multiple numbers for a multi-package shipment). Never overwrites a
-        tracking reference already set (idempotent on replay)."""
+        tracking reference already set (idempotent on replay).
+
+        When delivery_bosta marks the picking as odoo_bosta-owned, inbound
+        Shopify/Bosta-app tracking must not create a second source of truth
+        or overwrite newer Odoo tracking.
+        """
         if not fulfillments:
             return
         pickings = self._outgoing_pickings(order)
@@ -270,8 +275,29 @@ class ShopifyFulfillmentService:
                 continue
             tracking_ref = ",".join(dict.fromkeys(numbers))
             for picking in pickings:
+                owner = getattr(picking, "bosta_shipment_owner", False)
+                if owner == "odoo_bosta":
+                    continue
+                shipblu_owner = getattr(picking, "shipblu_shipment_owner", False)
+                if shipblu_owner == "odoo_shipblu":
+                    continue
+                vals = {}
                 if not (picking.carrier_tracking_ref or "").strip():
-                    picking.write({"carrier_tracking_ref": tracking_ref})
+                    vals["carrier_tracking_ref"] = tracking_ref
+                if "bosta_shipment_owner" in picking._fields and not owner:
+                    vals["bosta_shipment_owner"] = "legacy_shopify"
+                if "shipblu_shipment_owner" in picking._fields and not shipblu_owner:
+                    company_name = ""
+                    if isinstance(fulfillment, dict):
+                        company_name = str(
+                            fulfillment.get("tracking_company")
+                            or fulfillment.get("trackingCompany")
+                            or ""
+                        )
+                    if "shipblu" in company_name.lower() or not company_name:
+                        vals["shipblu_shipment_owner"] = "legacy_shopify"
+                if vals:
+                    picking.write(vals)
                 if len(numbers) > 1:
                     packages = picking.move_line_ids.mapped("result_package_id")
                     for pkg, number in zip(packages, numbers):
@@ -281,12 +307,15 @@ class ShopifyFulfillmentService:
     def _mark_shopify_origin(self, order):
         """Mark newly-completed pickings as Shopify-originated (loop guard)."""
         for picking in self._outgoing_pickings(order).filtered(lambda p: p.state == "done"):
+            if getattr(picking, "bosta_shipment_owner", False) == "odoo_bosta":
+                continue
             vals = {}
             if not picking.shopify_fulfillment_origin:
                 vals["shopify_fulfillment_origin"] = "shopify"
-            # Treat as already fulfilled toward Shopify so the push cron skips it.
             if picking.shopify_shipping_status != "done":
                 vals["shopify_shipping_status"] = "done"
+            if "bosta_shipment_owner" in picking._fields and not picking.bosta_shipment_owner:
+                vals["bosta_shipment_owner"] = "legacy_shopify"
             if vals:
                 picking.write(vals)
 

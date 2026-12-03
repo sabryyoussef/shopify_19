@@ -5,6 +5,7 @@ import re
 
 from odoo import _
 from odoo.exceptions import UserError
+from odoo.tools import config
 
 from .retry_policy import TRANSIENT_HTTP_STATUS_CODES, backoff_seconds
 from .shopify_outbound_guard import assert_shopify_outbound_allowed
@@ -365,6 +366,7 @@ class ShopifyAPI:
     # =========================================================
     def _request(self, method, path, params=None, data=None, max_retries=5):
         assert_shopify_outbound_allowed(self._odoo_env, method, path=path, data=data)
+        effective_max_retries = min(max_retries, 1) if config.get("test_enable") else max_retries
         url = f"{self.base_url}{path}"
 
         _logger.info(
@@ -388,13 +390,13 @@ class ShopifyAPI:
                     timeout=30,
                 )
             except requests.RequestException as e:
-                if attempt <= max_retries:
+                if attempt <= effective_max_retries:
                     time.sleep(backoff_seconds(attempt))
                     continue
                 raise UserError(_("Shopify request error: %s") % e)
 
             # ✅ Rate limit handling
-            if response.status_code == 429 and attempt <= max_retries:
+            if response.status_code == 429 and attempt <= effective_max_retries:
                 retry_raw = response.headers.get("Retry-After", 2)
                 try:
                     retry_after = int(float(retry_raw))
@@ -404,7 +406,7 @@ class ShopifyAPI:
                 continue
 
             # ✅ Retry transient errors
-            if response.status_code in TRANSIENT_HTTP_STATUS_CODES and attempt <= max_retries:
+            if response.status_code in TRANSIENT_HTTP_STATUS_CODES and attempt <= effective_max_retries:
                 time.sleep(backoff_seconds(attempt))
                 continue
 
