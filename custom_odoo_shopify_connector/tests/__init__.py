@@ -58,4 +58,5 @@ from . import test_wp1060_phase3e
 from . import test_izone_round2_lifecycle
 from . import test_izone_round3_acceptance
 from . import test_izone_postdeploy_sku_shared
+from . import test_izone_postdeploy_sku_e2e
 from . import test_shopify_write_allowlist
