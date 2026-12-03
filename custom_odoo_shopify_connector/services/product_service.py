@@ -108,18 +108,52 @@ class ProductService:
         candidates = (
             self.env["product.product"].with_context(active_test=False).search([("default_code", "=", sku)])
         )
-        tmpl_id = unique_template_id(candidates.mapped("product_tmpl_id").ids)
-        if is_ambiguous(candidates.mapped("product_tmpl_id").ids):
-            _logger.warning(
-                "[shopify-sync] ambiguous_product_sku sku=%s candidate_product_ids=%s; refusing import",
-                sku,
-                candidates.ids,
-            )
-            # Fail closed: returning empty would make the caller create a duplicate template.
-            raise ValidationError(
-                _("ambiguous_product_sku shopify_product_id=%(pid)s sku=%(sku)s candidate_product_ids=%(ids)s")
-                % {"pid": shopify_product_id, "sku": sku, "ids": candidates.ids}
-            )
+        template_ids = candidates.mapped("product_tmpl_id").ids
+        tmpl_id = unique_template_id(template_ids)
+        if is_ambiguous(template_ids):
+            resolved = self.env["product.template"]
+            if store and shopify_product_id:
+                ProductMap = self.env["shopify.product.map"]
+                product_map = ProductMap.search(
+                    [
+                        ("store_id", "=", store.id),
+                        ("shopify_product_id", "=", str(shopify_product_id)),
+                    ],
+                    limit=1,
+                )
+                if product_map:
+                    resolved = product_map.product_tmpl_id
+                if not resolved:
+                    VariantMap = self.env["shopify.variant.map"]
+                    variant_map = VariantMap.search(
+                        [
+                            ("store_id", "=", store.id),
+                            ("shopify_product_id", "=", str(shopify_product_id)),
+                            ("product_id.default_code", "=", sku),
+                        ],
+                        limit=1,
+                    )
+                    if variant_map:
+                        resolved = variant_map.product_id.product_tmpl_id
+            if resolved:
+                _logger.info(
+                    "[shopify-sync] ambiguous_product_sku_resolved shopify_product_id=%s sku=%s template_id=%s",
+                    shopify_product_id,
+                    sku,
+                    resolved.id,
+                )
+                tmpl_id = resolved.id
+            else:
+                _logger.warning(
+                    "[shopify-sync] ambiguous_product_sku sku=%s candidate_product_ids=%s; refusing import",
+                    sku,
+                    candidates.ids,
+                )
+                # Fail closed: returning empty would make the caller create a duplicate template.
+                raise ValidationError(
+                    _("ambiguous_product_sku shopify_product_id=%(pid)s sku=%(sku)s candidate_product_ids=%(ids)s")
+                    % {"pid": shopify_product_id, "sku": sku, "ids": candidates.ids}
+                )
         if only_archived([c.active and c.product_tmpl_id.active for c in candidates]):
             # Never reactivate nor duplicate an archived product: send to review.
             raise ValidationError(
@@ -149,7 +183,17 @@ class ProductService:
                 limit=1,
             )
         if owner and str(shopify_product_id or "") != str(owner.shopify_product_id or ""):
-            return self.env["product.template"]
+            # Shared inventory: additional Shopify listings may reference the same
+            # Odoo template/SKU; import links them via a non-canonical product map.
+            _logger.info(
+                "[shopify-sync] shared_sku_product_map shopify_product_id=%s sku=%s "
+                "template_id=%s canonical_owner=%s",
+                shopify_product_id,
+                sku,
+                template.id,
+                owner.shopify_product_id,
+            )
+            return template
         return template
 
     def _build_template_vals(self, payload, store, categ, tag_ids):
@@ -1665,8 +1709,23 @@ class ProductService:
         # Tags from Shopify tags
         tag_ids = self._get_or_create_tags(tags_string)
 
+        shared_inventory_link = False
+        if template and store and not product_map:
+            canonical_owner = ProductMap.get_canonical_for_template(store, template)
+            if (
+                canonical_owner
+                and str(canonical_owner.shopify_product_id) != str(shopify_product_id)
+            ):
+                shared_inventory_link = True
+                _logger.info(
+                    "Shopify shared-inventory product link | template=%s owner=%s incoming=%s",
+                    template.id,
+                    canonical_owner.shopify_product_id,
+                    shopify_product_id,
+                )
+
         template_vals = self._build_template_vals(payload, store, categ, tag_ids)
-        if template:
+        if template and not shared_inventory_link:
             filtered_vals = {}
             for field_name, value in template_vals.items():
                 if self._should_apply_remote_field(
@@ -1684,31 +1743,17 @@ class ProductService:
                         remote_updated_at=shopify_updated,
                     )
             template_vals = filtered_vals
+        elif shared_inventory_link:
+            template_vals = {}
         template = self._upsert_template(template, template_vals)
 
-        # Refuse to mutate a template owned by a different canonical Shopify product.
-        if template:
-            canonical_owner = ProductMap.get_canonical_for_template(store, template)
-            if (
-                canonical_owner
-                and str(canonical_owner.shopify_product_id) != str(shopify_product_id)
-            ):
-                _logger.warning(
-                    "Shopify product import refused: template %s canonical owner is %s, not %s",
-                    template.id,
-                    canonical_owner.shopify_product_id,
-                    shopify_product_id,
-                )
-                return {
-                    "product_template_id": template.id,
-                    "image_import_state": "skipped",
-                    "image_import_message": "Refused write: template owned by another canonical Shopify product.",
-                    "skipped_non_canonical": True,
-                }
-
-        image_import_state, image_import_message = self._sync_template_main_image(
-            template, store, shopify_product_id, images, variants
-        )
+        if shared_inventory_link:
+            image_import_state = "skipped"
+            image_import_message = "Shared inventory: template owned by another canonical Shopify product."
+        else:
+            image_import_state, image_import_message = self._sync_template_main_image(
+                template, store, shopify_product_id, images, variants
+            )
 
         self._ensure_product_map(ProductMap, store, shopify_product_id, template, product_map)
 
