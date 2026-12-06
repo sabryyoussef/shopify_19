@@ -186,6 +186,68 @@ def amount_reconciliation(original, collected, rounding=DEFAULT_ROUNDING):
     }
 
 
+def paymob_payment_baseline(
+    amount_total,
+    shopify_order_total=None,
+    invoice_total=None,
+    rounding=DEFAULT_ROUNDING,
+):
+    """Payment obligation baseline for Paymob reconciliation.
+
+    Prefer posted invoice / current Odoo total when the stored Shopify
+    ``total_price`` snapshot is stale (common after Shopify edits where
+    ``amount_total`` was corrected but ``shopify_order_total`` was not).
+    """
+    odoo = round_money(amount_total or 0.0, rounding)
+    invoice = round_money(invoice_total or 0.0, rounding) if invoice_total else 0.0
+    shopify = (
+        round_money(shopify_order_total or 0.0, rounding)
+        if shopify_order_total not in (None, False, "")
+        else 0.0
+    )
+    if invoice > 0:
+        return invoice
+    if odoo > 0 and shopify > odoo + rounding:
+        return odoo
+    if shopify > 0:
+        return shopify
+    return odoo
+
+
+def reconcile_paymob_order_transactions(baseline, gross_collected_list, rounding=DEFAULT_ROUNDING):
+    """Reconcile one or more Paymob captures against a single order obligation.
+
+  Multiple successful captures must be compared in aggregate (sum of gross
+    customer payments) to avoid false per-transaction mismatches.
+
+    ``difference`` on each row is for display: with multiple captures only
+    the last row carries the order-level residual; others are zero.
+    """
+    baseline = round_money(baseline or 0.0, rounding)
+    grosses = [round_money(g, rounding) for g in (gross_collected_list or [])]
+    if not grosses:
+        return {
+            "order": amount_reconciliation(baseline, 0.0, rounding),
+            "transactions": [],
+        }
+    order = amount_reconciliation(baseline, round_money(sum(grosses), rounding), rounding)
+    multi = len(grosses) > 1
+    transactions = []
+    for index, gross in enumerate(grosses):
+        if multi:
+            difference = order["difference"] if index == len(grosses) - 1 else 0.0
+        else:
+            difference = amount_reconciliation(baseline, gross, rounding)["difference"]
+        transactions.append(
+            {
+                "gross": gross,
+                "difference": difference,
+                "partial": multi,
+            }
+        )
+    return {"order": order, "transactions": transactions}
+
+
 def normalize_order_ref(value):
     """Normalize a Shopify/Odoo/Paymob order reference for exact matching.
 

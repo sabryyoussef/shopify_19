@@ -1,0 +1,7 @@
+{
+  "mode": "create_or_update",
+  "project_id": 12,
+  "work_package_subject": "IZONE Round 2 — COD invoicing & return validation",
+  "status": "Implemented on TEST",
+  "comment": "Round 2 deployed odoo_test only. Connector 19.0.1.9.46, shipping 19.0.1.5.6. Branch feature/izone-round2-invoice-returns @ 1f5a982. Evidence: /root/izone-audit/IZONE_ROUND2_IMPLEMENTATION_REPORT_20261130.md. Controlled recovery 23031# -> posted invoice SHPFY/2026/00709. PRODUCTION_UNCHANGED."
+}

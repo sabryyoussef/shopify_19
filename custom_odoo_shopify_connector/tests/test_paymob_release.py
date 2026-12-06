@@ -369,3 +369,8 @@ class TestPaymobRelease(TransactionCase):
         self.assertEqual(second.sale_order_id, order)
         self.assertEqual(first.match_reason, "matched:shopify_payment_id")
         self.assertEqual(second.match_reason, "matched:shopify_payment_id")
+        self.assertEqual(first.sync_status, "matched")
+        self.assertEqual(second.sync_status, "matched")
+        self.assertAlmostEqual(first.difference_amount, 0.0)
+        self.assertAlmostEqual(second.difference_amount, 0.0)
+        self.assertAlmostEqual(first.original_amount, 200.0)

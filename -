@@ -1,0 +1,415 @@
+2026-12-06 10:24:43,133 3276279 WARNING ? odoo.tools.config: option db_host reads 'False' in the config file at /etc/odoo-training.conf but isn't a boolean option, skip 
+2026-12-06 10:24:43,133 3276279 WARNING ? odoo.tools.config: option db_port reads 'False' in the config file at /etc/odoo-training.conf but isn't a boolean option, skip 
+2026-12-06 10:24:43,133 3276279 WARNING ? odoo.tools.config: option without_demo: since 19.0, invalid boolean value: 'all', assume True 
+2026-12-06 10:24:43,133 3276279 WARNING ? odoo.tools.config: missing --http-interface/http_interface, using 0.0.0.0 by default, will change to 127.0.0.1 in 20.0 
+2026-12-06 10:24:43,133 3276279 INFO ? odoo: Odoo version 19.0 
+2026-12-06 10:24:43,133 3276279 INFO ? odoo: Using configuration file at /etc/odoo-training.conf 
+2026-12-06 10:24:43,133 3276279 INFO ? odoo: addons paths: _NamespacePath(['/opt/odoo/odoo/odoo/addons', '/opt/odoo/data/addons/19.0', '/opt/odoo/impl-addons/izone-client-requests-001', '/opt/odoo/staging-addons', '/opt/odoo/custom-addons/shopify_19', '/opt/odoo/training-addons', '/opt/odoo/custom-addons', '/opt/odoo/enterprise', '/opt/odoo/odoo/addons']) 
+2026-12-06 10:24:43,134 3276279 INFO ? odoo: database: odoo@default:default 
+2026-12-06 10:24:43,783 3276279 INFO ? odoo.service.server: HTTP service (werkzeug) running on worldposta-azone.tailcf9988.ts.net:8077 
+2026-12-06 10:24:43,803 3276279 INFO odoo_audit002_qa odoo.tests.common: Importing test framework 
+2026-12-06 10:24:44,076 3276279 INFO odoo_audit002_qa odoo.modules.loading: loading 1 modules... 
+2026-12-06 10:24:44,586 3276279 INFO odoo_audit002_qa odoo.modules.loading: 1 modules loaded in 0.51s, 0 queries (+0 extra) 
+2026-12-06 10:24:44,619 3276279 WARNING odoo_audit002_qa odoo.modules.module: Missing `author` key in manifest for 'izone_shipping_workflow', defaulting to '' 
+2026-12-06 10:24:44,624 3276279 WARNING odoo_audit002_qa odoo.modules.module: Missing `author` key in manifest for 'paymob_sale_order_link', defaulting to '' 
+2026-12-06 10:24:44,671 3276279 INFO odoo_audit002_qa odoo.modules.loading: loading 198 modules... 
+2026-12-06 10:24:44,694 3276279 WARNING odoo_audit002_qa odoo.addons.attachment_indexation.models.ir_attachment: Attachment indexation of PDF documents is unavailable because the 'pdfminer.six' Python library cannot be found on the system. You may install it from https://pypi.org/project/pdfminer.six/ (e.g. `pip3 install pdfminer.six`) 
+2026-12-06 10:24:46,256 3276279 WARNING odoo_audit002_qa py.warnings: /opt/odoo/staging-addons/paymob/controllers/main.py:17: DeprecationWarning: Since 19.0, @route(type='json') is a deprecated alias to @route(type='jsonrpc')
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/paymob/__init__.py", line 2, in <module>
+    from . import controllers
+  File "/opt/odoo/staging-addons/paymob/controllers/__init__.py", line 1, in <module>
+    from . import main
+  File "/opt/odoo/staging-addons/paymob/controllers/main.py", line 17, in <module>
+    class PaymobController(http.Controller):
+ 
+2026-12-06 10:24:46,584 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:46,585 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:46,585 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,191 3276279 WARNING odoo_audit002_qa py.warnings: /opt/odoo/odoo/odoo/osv/__init__.py:4: DeprecationWarning: Since 19.0, odoo.osv is deprecated use odoo.fields.Domain
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/__init__.py", line 2, in <module>
+    from . import models
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/__init__.py", line 11, in <module>
+    from . import izone_bosta_outbound
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/izone_bosta_outbound.py", line 10, in <module>
+    from odoo.osv import expression
+  File "/opt/odoo/odoo/odoo/osv/__init__.py", line 4, in <module>
+    warnings.warn("Since 19.0, odoo.osv is deprecated use odoo.fields.Domain", DeprecationWarning)
+ 
+2026-12-06 10:24:47,430 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,431 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,431 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,432 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,432 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,432 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,433 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,434 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,435 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,435 3276279 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:24:47,507 3276279 INFO odoo_audit002_qa odoo.modules.loading: 198 modules loaded in 2.84s, 0 queries (+0 extra) 
+2026-12-06 10:24:47,762 3276279 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_import_order_status: selection attribute will be ignored as the field is related 
+2026-12-06 10:24:47,762 3276279 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_tax_behavior: selection attribute will be ignored as the field is related 
+2026-12-06 10:24:47,762 3276279 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_stock_type: selection attribute will be ignored as the field is related 
+2026-12-06 10:24:47,763 3276279 WARNING odoo_audit002_qa odoo.fields: res.config.settings.export_stock_interval_type: selection attribute will be ignored as the field is related 
+2026-12-06 10:24:47,987 3276279 WARNING odoo_audit002_qa odoo.fields: Translated stored related field (shopify.public.category.map.public_categ_name) will not be computed correctly in all languages 
+2026-12-06 10:24:48,305 3276279 INFO odoo_audit002_qa odoo.modules.loading: Modules loaded. 
+2026-12-06 10:24:48,523 3276279 INFO odoo_audit002_qa odoo.registry: Registry loaded in 4.739s 
+2026-12-06 10:24:48,523 3276279 INFO odoo_audit002_qa odoo.service.server: Starting post tests 
+2026-12-06 10:24:48,750 3276279 INFO odoo_audit002_qa odoo.service.server: 0 post-tests in 0.23s, 0 queries 
+2026-12-06 10:24:48,750 3276279 WARNING odoo_audit002_qa odoo.tests.result: 0 failed, 0 error(s) of 0 tests when loading database 'odoo_audit002_qa' 
+2026-12-06 10:24:48,750 3276279 INFO odoo_audit002_qa odoo.service.server: Initiating shutdown 
+2026-12-06 10:24:48,750 3276279 INFO odoo_audit002_qa odoo.service.server: Hit CTRL-C again or send a second signal to force the shutdown. 
+2026-12-06 10:24:48,768 3276279 INFO odoo_audit002_qa odoo.sql_db: ConnectionPool(read/write;used=0/count=0/max=64): Closed 1 connections  
+2026-12-06 10:50:16,132 3279971 WARNING ? odoo.tools.config: option db_host reads 'False' in the config file at /etc/odoo-training.conf but isn't a boolean option, skip 
+2026-12-06 10:50:16,133 3279971 WARNING ? odoo.tools.config: option db_port reads 'False' in the config file at /etc/odoo-training.conf but isn't a boolean option, skip 
+2026-12-06 10:50:16,133 3279971 WARNING ? odoo.tools.config: option without_demo: since 19.0, invalid boolean value: 'all', assume True 
+2026-12-06 10:50:16,133 3279971 WARNING ? odoo.tools.config: missing --http-interface/http_interface, using 0.0.0.0 by default, will change to 127.0.0.1 in 20.0 
+2026-12-06 10:50:16,133 3279971 INFO ? odoo: Odoo version 19.0 
+2026-12-06 10:50:16,133 3279971 INFO ? odoo: Using configuration file at /etc/odoo-training.conf 
+2026-12-06 10:50:16,133 3279971 INFO ? odoo: addons paths: _NamespacePath(['/opt/odoo/odoo/odoo/addons', '/opt/odoo/data/addons/19.0', '/opt/odoo/impl-addons/izone-client-requests-001', '/opt/odoo/staging-addons', '/opt/odoo/custom-addons/shopify_19', '/opt/odoo/training-addons', '/opt/odoo/custom-addons', '/opt/odoo/enterprise', '/opt/odoo/odoo/addons']) 
+2026-12-06 10:50:16,133 3279971 INFO ? odoo: database: odoo@default:default 
+2026-12-06 10:50:16,484 3279971 INFO ? odoo.service.server: HTTP service (werkzeug) running on worldposta-azone.tailcf9988.ts.net:8077 
+2026-12-06 10:50:16,506 3279971 INFO odoo_audit002_qa odoo.tests.common: Importing test framework 
+2026-12-06 10:50:16,525 3279971 INFO odoo_audit002_qa odoo.modules.loading: loading 1 modules... 
+2026-12-06 10:50:16,712 3279971 INFO odoo_audit002_qa odoo.modules.loading: 1 modules loaded in 0.19s, 0 queries (+0 extra) 
+2026-12-06 10:50:16,750 3279971 WARNING odoo_audit002_qa odoo.modules.module: Missing `author` key in manifest for 'izone_shipping_workflow', defaulting to '' 
+2026-12-06 10:50:16,755 3279971 WARNING odoo_audit002_qa odoo.modules.module: Missing `author` key in manifest for 'paymob_sale_order_link', defaulting to '' 
+2026-12-06 10:50:16,807 3279971 INFO odoo_audit002_qa odoo.modules.loading: loading 198 modules... 
+2026-12-06 10:50:16,832 3279971 WARNING odoo_audit002_qa odoo.addons.attachment_indexation.models.ir_attachment: Attachment indexation of PDF documents is unavailable because the 'pdfminer.six' Python library cannot be found on the system. You may install it from https://pypi.org/project/pdfminer.six/ (e.g. `pip3 install pdfminer.six`) 
+2026-12-06 10:50:17,702 3279971 WARNING odoo_audit002_qa py.warnings: /opt/odoo/staging-addons/paymob/controllers/main.py:17: DeprecationWarning: Since 19.0, @route(type='json') is a deprecated alias to @route(type='jsonrpc')
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/paymob/__init__.py", line 2, in <module>
+    from . import controllers
+  File "/opt/odoo/staging-addons/paymob/controllers/__init__.py", line 1, in <module>
+    from . import main
+  File "/opt/odoo/staging-addons/paymob/controllers/main.py", line 17, in <module>
+    class PaymobController(http.Controller):
+ 
+2026-12-06 10:50:17,992 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:17,992 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:17,992 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,404 3279971 WARNING odoo_audit002_qa py.warnings: /opt/odoo/odoo/odoo/osv/__init__.py:4: DeprecationWarning: Since 19.0, odoo.osv is deprecated use odoo.fields.Domain
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/__init__.py", line 2, in <module>
+    from . import models
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/__init__.py", line 11, in <module>
+    from . import izone_bosta_outbound
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/izone_bosta_outbound.py", line 10, in <module>
+    from odoo.osv import expression
+  File "/opt/odoo/odoo/odoo/osv/__init__.py", line 4, in <module>
+    warnings.warn("Since 19.0, odoo.osv is deprecated use odoo.fields.Domain", DeprecationWarning)
+ 
+2026-12-06 10:50:18,581 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,582 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,582 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,582 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,582 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,583 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,583 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,583 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,585 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,585 3279971 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:18,659 3279971 INFO odoo_audit002_qa odoo.modules.loading: 198 modules loaded in 1.85s, 0 queries (+0 extra) 
+2026-12-06 10:50:18,809 3279971 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_import_order_status: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:18,809 3279971 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_tax_behavior: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:18,809 3279971 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_stock_type: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:18,809 3279971 WARNING odoo_audit002_qa odoo.fields: res.config.settings.export_stock_interval_type: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:19,039 3279971 WARNING odoo_audit002_qa odoo.fields: Translated stored related field (shopify.public.category.map.public_categ_name) will not be computed correctly in all languages 
+2026-12-06 10:50:19,129 3279971 INFO odoo_audit002_qa odoo.modules.loading: Modules loaded. 
+2026-12-06 10:50:19,339 3279971 INFO odoo_audit002_qa odoo.registry: Registry loaded in 2.853s 
+2026-12-06 10:50:19,339 3279971 INFO odoo_audit002_qa odoo.service.server: Starting post tests 
+2026-12-06 10:50:19,852 3279971 INFO odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: Starting TestPaymobPartialOrderReconciliation.test_inflated_shopify_total_not_used_as_baseline ... 
+2026-12-06 10:50:21,624 3279971 INFO odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: ====================================================================== 
+2026-12-06 10:50:21,624 3279971 ERROR odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: FAIL: TestPaymobPartialOrderReconciliation.test_inflated_shopify_total_not_used_as_baseline
+Traceback (most recent call last):
+  File "/opt/odoo/custom-addons/shopify_19/custom_odoo_shopify_connector/tests/test_paymob_partial_order_reconciliation.py", line 15, in test_inflated_shopify_total_not_used_as_baseline
+    self.assertEqual(second.sale_order_id, order)
+AssertionError: sale.order() != sale.order(6165,)
+ 
+2026-12-06 10:50:21,627 3279971 INFO odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: Starting TestPaymobPartialOrderReconciliation.test_two_partial_payments_match_full_order ... 
+2026-12-06 10:50:22,443 3279971 INFO odoo_audit002_qa odoo.addons.base.models.ir_attachment: filestore gc 0 checked, 0 removed 
+2026-12-06 10:50:22,450 3279971 INFO odoo_audit002_qa odoo.service.server: 2 post-tests in 3.11s, 745 queries 
+2026-12-06 10:50:22,450 3279971 INFO odoo_audit002_qa odoo.tests.stats: custom_odoo_shopify_connector: 4 tests 2.97s 745 queries 
+2026-12-06 10:50:22,450 3279971 ERROR odoo_audit002_qa odoo.tests.result: 1 failed, 0 error(s) of 2 tests when loading database 'odoo_audit002_qa' 
+2026-12-06 10:50:22,450 3279971 INFO odoo_audit002_qa odoo.service.server: Initiating shutdown 
+2026-12-06 10:50:22,450 3279971 INFO odoo_audit002_qa odoo.service.server: Hit CTRL-C again or send a second signal to force the shutdown. 
+2026-12-06 10:50:22,579 3279971 INFO odoo_audit002_qa odoo.sql_db: ConnectionPool(read/write;used=0/count=0/max=64): Closed 1 connections  
+2026-12-06 10:50:29,033 3280059 WARNING odoo_audit002_qa py.warnings: /opt/odoo/staging-addons/paymob/controllers/main.py:17: DeprecationWarning: Since 19.0, @route(type='json') is a deprecated alias to @route(type='jsonrpc')
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/paymob/__init__.py", line 2, in <module>
+    from . import controllers
+  File "/opt/odoo/staging-addons/paymob/controllers/__init__.py", line 1, in <module>
+    from . import main
+  File "/opt/odoo/staging-addons/paymob/controllers/main.py", line 17, in <module>
+    class PaymobController(http.Controller):
+ 
+2026-12-06 10:50:30,257 3280059 WARNING odoo_audit002_qa py.warnings: /opt/odoo/odoo/odoo/osv/__init__.py:4: DeprecationWarning: Since 19.0, odoo.osv is deprecated use odoo.fields.Domain
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/__init__.py", line 2, in <module>
+    from . import models
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/__init__.py", line 11, in <module>
+    from . import izone_bosta_outbound
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/izone_bosta_outbound.py", line 10, in <module>
+    from odoo.osv import expression
+  File "/opt/odoo/odoo/odoo/osv/__init__.py", line 4, in <module>
+    warnings.warn("Since 19.0, odoo.osv is deprecated use odoo.fields.Domain", DeprecationWarning)
+ 
+2026-12-06 10:50:35,723 3280098 WARNING ? odoo.tools.config: option db_host reads 'False' in the config file at /etc/odoo-training.conf but isn't a boolean option, skip 
+2026-12-06 10:50:35,724 3280098 WARNING ? odoo.tools.config: option db_port reads 'False' in the config file at /etc/odoo-training.conf but isn't a boolean option, skip 
+2026-12-06 10:50:35,724 3280098 WARNING ? odoo.tools.config: option without_demo: since 19.0, invalid boolean value: 'all', assume True 
+2026-12-06 10:50:35,724 3280098 WARNING ? odoo.tools.config: missing --http-interface/http_interface, using 0.0.0.0 by default, will change to 127.0.0.1 in 20.0 
+2026-12-06 10:50:35,724 3280098 INFO ? odoo: Odoo version 19.0 
+2026-12-06 10:50:35,724 3280098 INFO ? odoo: Using configuration file at /etc/odoo-training.conf 
+2026-12-06 10:50:35,724 3280098 INFO ? odoo: addons paths: _NamespacePath(['/opt/odoo/odoo/odoo/addons', '/opt/odoo/data/addons/19.0', '/opt/odoo/impl-addons/izone-client-requests-001', '/opt/odoo/staging-addons', '/opt/odoo/custom-addons/shopify_19', '/opt/odoo/training-addons', '/opt/odoo/custom-addons', '/opt/odoo/enterprise', '/opt/odoo/odoo/addons']) 
+2026-12-06 10:50:35,724 3280098 INFO ? odoo: database: odoo@default:default 
+2026-12-06 10:50:36,514 3280098 INFO ? odoo.service.server: HTTP service (werkzeug) running on worldposta-azone.tailcf9988.ts.net:8077 
+2026-12-06 10:50:36,536 3280098 INFO odoo_audit002_qa odoo.tests.common: Importing test framework 
+2026-12-06 10:50:36,584 3280098 INFO odoo_audit002_qa odoo.modules.loading: loading 1 modules... 
+2026-12-06 10:50:36,842 3280098 INFO odoo_audit002_qa odoo.modules.loading: 1 modules loaded in 0.26s, 0 queries (+0 extra) 
+2026-12-06 10:50:36,948 3280098 WARNING odoo_audit002_qa odoo.modules.module: Missing `author` key in manifest for 'izone_shipping_workflow', defaulting to '' 
+2026-12-06 10:50:36,953 3280098 WARNING odoo_audit002_qa odoo.modules.module: Missing `author` key in manifest for 'paymob_sale_order_link', defaulting to '' 
+2026-12-06 10:50:37,007 3280098 INFO odoo_audit002_qa odoo.modules.loading: loading 198 modules... 
+2026-12-06 10:50:37,082 3280098 WARNING odoo_audit002_qa odoo.addons.attachment_indexation.models.ir_attachment: Attachment indexation of PDF documents is unavailable because the 'pdfminer.six' Python library cannot be found on the system. You may install it from https://pypi.org/project/pdfminer.six/ (e.g. `pip3 install pdfminer.six`) 
+2026-12-06 10:50:38,136 3280098 WARNING odoo_audit002_qa py.warnings: /opt/odoo/staging-addons/paymob/controllers/main.py:17: DeprecationWarning: Since 19.0, @route(type='json') is a deprecated alias to @route(type='jsonrpc')
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/paymob/__init__.py", line 2, in <module>
+    from . import controllers
+  File "/opt/odoo/staging-addons/paymob/controllers/__init__.py", line 1, in <module>
+    from . import main
+  File "/opt/odoo/staging-addons/paymob/controllers/main.py", line 17, in <module>
+    class PaymobController(http.Controller):
+ 
+2026-12-06 10:50:38,498 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:38,498 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:38,498 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,117 3280098 WARNING odoo_audit002_qa py.warnings: /opt/odoo/odoo/odoo/osv/__init__.py:4: DeprecationWarning: Since 19.0, odoo.osv is deprecated use odoo.fields.Domain
+  File "/opt/odoo/odoo/odoo-bin", line 6, in <module>
+    odoo.cli.main()
+  File "/opt/odoo/odoo/odoo/cli/command.py", line 133, in main
+    command().run(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 127, in run
+    main(args)
+  File "/opt/odoo/odoo/odoo/cli/server.py", line 118, in main
+    rc = server.start(preload=config['db_name'], stop=stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1630, in start
+    rc = server.run(preload, stop)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 702, in run
+    rc = preload_registries(preload)
+  File "/opt/odoo/odoo/odoo/service/server.py", line 1544, in preload_registries
+    registry = Registry.new(dbname, update_module=update_module, install_modules=config['init'], upgrade_modules=config['update'], reinit_modules=config['reinit'])
+  File "/opt/odoo/odoo/odoo/tools/func.py", line 88, in locked
+    return func(inst, *args, **kwargs)
+  File "/opt/odoo/odoo/odoo/orm/registry.py", line 199, in new
+    load_modules(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 464, in load_modules
+    load_module_graph(
+  File "/opt/odoo/odoo/odoo/modules/loading.py", line 178, in load_module_graph
+    load_openerp_module(package.name)
+  File "/opt/odoo/odoo/odoo/modules/module.py", line 506, in load_openerp_module
+    __import__(qualname)
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/__init__.py", line 2, in <module>
+    from . import models
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/__init__.py", line 11, in <module>
+    from . import izone_bosta_outbound
+  File "/opt/odoo/staging-addons/izone_shipping_workflow/models/izone_bosta_outbound.py", line 10, in <module>
+    from odoo.osv import expression
+  File "/opt/odoo/odoo/odoo/osv/__init__.py", line 4, in <module>
+    warnings.warn("Since 19.0, odoo.osv is deprecated use odoo.fields.Domain", DeprecationWarning)
+ 
+2026-12-06 10:50:39,341 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,342 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,342 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,342 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,342 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,343 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,343 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,344 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,345 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,345 3280098 WARNING odoo_audit002_qa odoo.registry: Model attribute '_sql_constraints' is no longer supported, please define models.Constraint on the model. 
+2026-12-06 10:50:39,478 3280098 INFO odoo_audit002_qa odoo.modules.loading: 198 modules loaded in 2.47s, 0 queries (+0 extra) 
+2026-12-06 10:50:39,722 3280098 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_import_order_status: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:39,723 3280098 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_tax_behavior: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:39,723 3280098 WARNING odoo_audit002_qa odoo.fields: res.config.settings.shopify_stock_type: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:39,723 3280098 WARNING odoo_audit002_qa odoo.fields: res.config.settings.export_stock_interval_type: selection attribute will be ignored as the field is related 
+2026-12-06 10:50:40,029 3280098 WARNING odoo_audit002_qa odoo.fields: Translated stored related field (shopify.public.category.map.public_categ_name) will not be computed correctly in all languages 
+2026-12-06 10:50:40,164 3280098 INFO odoo_audit002_qa odoo.modules.loading: Modules loaded. 
+2026-12-06 10:50:40,386 3280098 INFO odoo_audit002_qa odoo.registry: Registry loaded in 3.870s 
+2026-12-06 10:50:40,386 3280098 INFO odoo_audit002_qa odoo.service.server: Starting post tests 
+2026-12-06 10:50:41,015 3280098 INFO odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: Starting TestPaymobPartialOrderReconciliation.test_inflated_shopify_total_not_used_as_baseline ... 
+2026-12-06 10:50:42,966 3280098 INFO odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: ====================================================================== 
+2026-12-06 10:50:42,966 3280098 ERROR odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: FAIL: TestPaymobPartialOrderReconciliation.test_inflated_shopify_total_not_used_as_baseline
+Traceback (most recent call last):
+  File "/opt/odoo/custom-addons/shopify_19/custom_odoo_shopify_connector/tests/test_paymob_partial_order_reconciliation.py", line 15, in test_inflated_shopify_total_not_used_as_baseline
+    self.assertEqual(second.sale_order_id, order)
+AssertionError: sale.order() != sale.order(6167,)
+ 
+2026-12-06 10:50:42,969 3280098 INFO odoo_audit002_qa odoo.addons.custom_odoo_shopify_connector.tests.test_paymob_partial_order_reconciliation: Starting TestPaymobPartialOrderReconciliation.test_two_partial_payments_match_full_order ... 
+2026-12-06 10:50:44,301 3280098 INFO odoo_audit002_qa odoo.addons.base.models.ir_attachment: filestore gc 0 checked, 0 removed 
+2026-12-06 10:50:44,309 3280098 INFO odoo_audit002_qa odoo.service.server: 2 post-tests in 3.92s, 746 queries 
+2026-12-06 10:50:44,310 3280098 INFO odoo_audit002_qa odoo.tests.stats: custom_odoo_shopify_connector: 4 tests 3.69s 746 queries 
+2026-12-06 10:50:44,310 3280098 ERROR odoo_audit002_qa odoo.tests.result: 1 failed, 0 error(s) of 2 tests when loading database 'odoo_audit002_qa' 
+2026-12-06 10:50:44,310 3280098 INFO odoo_audit002_qa odoo.service.server: Initiating shutdown 
+2026-12-06 10:50:44,310 3280098 INFO odoo_audit002_qa odoo.service.server: Hit CTRL-C again or send a second signal to force the shutdown. 
+2026-12-06 10:50:44,738 3280098 INFO odoo_audit002_qa odoo.sql_db: ConnectionPool(read/write;used=0/count=0/max=64): Closed 1 connections  

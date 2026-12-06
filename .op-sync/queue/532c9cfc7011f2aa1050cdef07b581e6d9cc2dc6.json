@@ -1,0 +1,15 @@
+{
+  "server": "izone",
+  "project_id": 12,
+  "parent_wp_id": 170,
+  "parent_subject": "izone_azone_parent",
+  "subject_prefix": "[iZone]",
+  "commit": {
+    "sha": "532c9cfc7011f2aa1050cdef07b581e6d9cc2dc6",
+    "subject": "Merge origin/izoneshopify after production deploy (keep fa5dd2d test suite).",
+    "author": "root <root@worldposta-azone.tailcf9988.ts.net>",
+    "branch": "--abbrev-ref HEAD",
+    "files": "",
+    "remote": "git@github.com:sabryyoussef/shopify_19.git"
+  }
+}

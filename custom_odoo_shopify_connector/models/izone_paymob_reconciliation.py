@@ -350,8 +350,15 @@ class ShopifyPaymobReconciliation(models.Model):
         order_id, reason = core.match_order_candidates(refs, index)
         return self.env["sale.order"].browse(order_id) if order_id else self.env["sale.order"], reason
 
+    def _payment_baseline(self, order):
+        return core.paymob_payment_baseline(
+            order.amount_total,
+            order.shopify_order_total,
+            self._discount_invoice_total(order),
+        )
+
     def _original_amount(self, order):
-        return order.shopify_order_total or order.amount_total
+        return self._payment_baseline(order)
 
     def _fee_already_modeled(self, order):
         # Estimates and customer fee lines are not company expense evidence.
@@ -372,13 +379,93 @@ class ShopifyPaymobReconciliation(models.Model):
         self.ensure_one()
         return core.round_money(self.gross_amount - self.paymob_caf_amount)
 
+    def _order_payment_residual(self):
+        """Unexplained gap at order level (aggregates sibling captures)."""
+        self.ensure_one()
+        order = self.sale_order_id
+        if not order:
+            return core.paymob_reconciliation_residual(
+                self.original_amount,
+                self._merchant_collected(),
+                self.paymob_caf_amount,
+                self.paymob_discount_amount if self.paymob_discount_explicit else 0.0,
+            )
+        siblings = self.search(
+            [
+                ("sale_order_id", "=", order.id),
+                ("transaction_success", "=", True),
+                ("transaction_pending", "=", False),
+                ("transaction_type", "in", ("sale", False, "")),
+                ("sync_status", "in", ("matched", "mismatch", "reconciled")),
+            ]
+        )
+        baseline = siblings[:1]._payment_baseline(order)
+        gross = core.round_money(sum(siblings.mapped(lambda r: r._merchant_collected())))
+        caf = core.round_money(sum(siblings.mapped("paymob_caf_amount")))
+        campaign = core.round_money(
+            sum(
+                s.paymob_discount_amount
+                for s in siblings
+                if s.paymob_discount_explicit
+            )
+        )
+        return core.paymob_reconciliation_residual(baseline, gross, caf, campaign)
+
     def _discount_invoice_total(self, order):
         invoices = order.invoice_ids.filtered(
             lambda m: m.move_type == "out_invoice" and m.state != "cancel"
         )
         return core.round_money(sum(invoices.mapped("amount_total"))) if invoices else order.amount_total
 
+    def _reconcile_order_paymob_set(self, order):
+        """Apply order-level Paymob aggregation for all captures on ``order``."""
+        Recon = self.env["shopify.paymob.reconciliation"]
+        recons = Recon.search(
+            [
+                ("sale_order_id", "=", order.id),
+                ("company_id", "=", order.company_id.id),
+                ("transaction_success", "=", True),
+                ("transaction_pending", "=", False),
+                ("transaction_type", "in", ("sale", False, "")),
+            ],
+            order="transaction_date asc, id asc",
+        )
+        if not recons:
+            return
+        baseline = recons[:1]._payment_baseline(order)
+        packed = core.reconcile_paymob_order_transactions(
+            baseline, recons.mapped(lambda r: r._merchant_collected())
+        )
+        order_recon = packed["order"]
+        status = (
+            "matched" if order_recon["status"] == core.RECON_MATCH else "mismatch"
+        )
+        for rec, txn in zip(recons, packed["transactions"]):
+            message = False
+            if txn["partial"]:
+                message = _(
+                    "Partial Paymob capture (%(parts)s). Order obligation %(obl)s, "
+                    "total collected %(col)s, residual %(res)s."
+                ) % {
+                    "parts": len(recons),
+                    "obl": baseline,
+                    "col": order_recon["collected"],
+                    "res": order_recon["difference"],
+                }
+            rec.write(
+                {
+                    "original_amount": baseline,
+                    "difference_amount": txn["difference"],
+                    "sync_status": status,
+                    "message": message,
+                }
+            )
+        for rec in recons:
+            rec._sync_adjustments(order)
+        recons[:1]._sync_amounts_to_sale_order(order)
+
     def _reconcile(self):
+        orders_to_refresh = self.env["sale.order"]
         for rec in self:
             if rec.transaction_type not in ("sale", False, "") or not rec.transaction_success or rec.transaction_pending:
                 rec.write(
@@ -401,21 +488,10 @@ class ShopifyPaymobReconciliation(models.Model):
                     }
                 )
                 continue
-            recon = core.amount_reconciliation(rec._original_amount(order), rec._merchant_collected())
-            vals = {
-                "sale_order_id": order.id,
-                "match_reason": reason,
-                "original_amount": recon["original"],
-                "gross_amount": rec.gross_amount,
-                "collected_amount": rec.gross_amount,
-                "net_settlement_amount": rec.net_settlement_amount,
-                "difference_amount": recon["difference"],
-                "sync_status": "matched" if recon["status"] == core.RECON_MATCH else "mismatch",
-                "message": False,
-            }
-            rec.write(vals)
-            rec._sync_adjustments(order)
-            rec._sync_amounts_to_sale_order(order)
+            rec.write({"sale_order_id": order.id, "match_reason": reason})
+            orders_to_refresh |= order
+        for order in orders_to_refresh:
+            self._reconcile_order_paymob_set(order)
 
     def _sync_adjustments(self, order):
         self.ensure_one()
@@ -548,10 +624,7 @@ class ShopifyPaymobReconciliation(models.Model):
         for rec in self:
             if rec.sync_status not in ("matched", "mismatch", "reconciled"):
                 continue
-            residual = core.paymob_reconciliation_residual(
-                rec.original_amount, rec.gross_amount, rec.paymob_caf_amount,
-                rec.paymob_discount_amount if rec.paymob_discount_explicit else 0.0,
-            )
+            residual = rec._order_payment_residual()
             pending = rec.adjustment_ids.filtered(
                 lambda a: a.state in ("draft", "pending_config", "error", "review")
                 or (a.state == "done" and (not a.move_id or a.move_id.state != "posted"))
@@ -564,9 +637,7 @@ class ShopifyPaymobReconciliation(models.Model):
             if not core.is_zero(residual) or missing_adjustments:
                 status = "mismatch"
             elif pending:
-                payment_gap = core.paymob_reconciliation_residual(
-                    rec.original_amount, rec.gross_amount, rec.paymob_caf_amount,
-                )
+                payment_gap = rec._order_payment_residual()
                 status = "matched" if core.is_zero(payment_gap) else "mismatch"
             else:
                 status = "reconciled"

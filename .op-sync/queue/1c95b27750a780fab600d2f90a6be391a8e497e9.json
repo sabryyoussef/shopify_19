@@ -1,0 +1,15 @@
+{
+  "server": "izone",
+  "project_id": 12,
+  "parent_wp_id": 170,
+  "parent_subject": "izone_azone_parent",
+  "subject_prefix": "[iZone]",
+  "commit": {
+    "sha": "1c95b27750a780fab600d2f90a6be391a8e497e9",
+    "subject": "Round 3: fix TEST acceptance discovery and WP1091 pure helpers.",
+    "author": "root <root@worldposta-azone.tailcf9988.ts.net>",
+    "branch": "--abbrev-ref HEAD",
+    "files": "custom_odoo_shopify_connector/__manifest__.py\ncustom_odoo_shopify_connector/scripts/izone_cod_invoice_recovery.py\ncustom_odoo_shopify_connector/services/izone_finance_core.py\ncustom_odoo_shopify_connector/tests/__init__.py\ncustom_odoo_shopify_connector/tests/test_izone_round2_lifecycle.py\ncustom_odoo_shopify_connector/tests/test_izone_round3_acceptance.py",
+    "remote": "git@github.com:sabryyoussef/shopify_19.git"
+  }
+}
