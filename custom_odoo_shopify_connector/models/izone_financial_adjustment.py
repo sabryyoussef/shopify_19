@@ -488,14 +488,22 @@ class ShopifyFinancialAdjustment(models.Model):
                 return
             if self.amount > invoice.amount_total:
                 raise UserError(_("Paymob discount exceeds invoice total."))
-            move = self._create_customer_credit_note(invoice, [{
-                "name": _("Paymob campaign discount %s") % self.external_ref,
-                "quantity": 1.0,
-                "price_unit": self.amount,
-                "account_id": config.paymob_discount_account_id.id,
-                # Campaign expense is a merchant subsidy; original sales VAT is unchanged.
-                "tax_ids": [(6, 0, [])],
-            }])
+            if recon and recon.paymob_discount_explicit:
+                move = self._create_entry(
+                    config.adjustment_journal_id,
+                    config.paymob_discount_account_id,
+                    config.paymob_clearing_account_id,
+                    _("Paymob campaign discount (txn %s)") % (self.external_ref or ""),
+                )
+            else:
+                move = self._create_customer_credit_note(invoice, [{
+                    "name": _("Paymob campaign discount %s") % self.external_ref,
+                    "quantity": 1.0,
+                    "price_unit": self.amount,
+                    "account_id": config.paymob_discount_account_id.id,
+                    # Implicit payment gap: credit note reduces receivable (draft).
+                    "tax_ids": [(6, 0, [])],
+                }])
             self._finish(move, post=self._resolve_autopost(config))
         elif self.category == core.CAT_PAYMOB_COMMISSION:
             if self.direction != "expense":

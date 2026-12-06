@@ -264,6 +264,45 @@ def normalize_order_ref(value):
     return text.lower()
 
 
+def parse_paymob_merchant_order_id(payload):
+    """Extract Shopify ``payment_id`` / Paymob ``merchant_order_id`` from stored JSON.
+
+    Deterministic paths only (no amount, email, or date heuristics). Returns
+    stripped text or "" when absent.
+    """
+    if isinstance(payload, str):
+        text = payload.strip()
+        if not text:
+            return ""
+        try:
+            payload = json.loads(text)
+        except (TypeError, ValueError):
+            return ""
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("merchant_order_id",):
+        direct = payload.get(key)
+        if direct not in (None, False, ""):
+            text = str(direct).strip()
+            if text and text.lower() not in ("none", "null", "false"):
+                return text
+    order = payload.get("order")
+    if isinstance(order, dict):
+        nested = order.get("merchant_order_id")
+        if nested not in (None, False, ""):
+            text = str(nested).strip()
+            if text and text.lower() not in ("none", "null", "false"):
+                return text
+    source = payload.get("source_data")
+    if isinstance(source, dict):
+        nested = source.get("merchant_order_id")
+        if nested not in (None, False, ""):
+            text = str(nested).strip()
+            if text and text.lower() not in ("none", "null", "false"):
+                return text
+    return ""
+
+
 def paymob_candidate_refs(txn):
     """Return ordered candidate order refs from a Paymob transaction mirror row.
 
@@ -274,6 +313,20 @@ def paymob_candidate_refs(txn):
     refs = []
     for key in ("merchant_order_id", "paymob_order_id"):
         ref = normalize_order_ref((txn or {}).get(key))
+        if ref and ref not in refs:
+            refs.append(ref)
+    return refs
+
+
+def paymob_merchant_matching_refs(merchant_order_id=None, raw_payload=None):
+    """Refs safe for attaching a Paymob capture to a Shopify/Odoo sale order.
+
+    Paymob ``paymob_order_id`` is intentionally excluded — it is a provider
+    order key, not a Shopify order / payment identifier.
+    """
+    refs = []
+    for raw in (merchant_order_id, parse_paymob_merchant_order_id(raw_payload)):
+        ref = normalize_order_ref(raw)
         if ref and ref not in refs:
             refs.append(ref)
     return refs

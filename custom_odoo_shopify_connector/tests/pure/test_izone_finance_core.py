@@ -97,6 +97,21 @@ class TestOrderMatching(unittest.TestCase):
         refs = core.paymob_candidate_refs({"merchant_order_id": "#1001", "paymob_order_id": 555})
         self.assertEqual(refs, ["1001", "555"])
 
+    def test_parse_merchant_from_nested_order(self):
+        payload = {"order": {"merchant_order_id": "rABCDEFGHIJKLMNOPQRSTUVWXYZ"}}
+        self.assertEqual(
+            core.parse_paymob_merchant_order_id(payload),
+            "rABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        )
+        self.assertEqual(
+            core.paymob_merchant_matching_refs(None, payload),
+            ["rabcdefghijklmnopqrstuvwxyz"],
+        )
+        self.assertNotIn(
+            "555",
+            core.paymob_merchant_matching_refs(None, {"paymob_order_id": 555}),
+        )
+
     def test_exact_match_only(self):
         index = {"1001": [7], "1002": [8, 9]}
         self.assertEqual(core.match_order_candidates(["1001"], index), (7, "matched:1001"))

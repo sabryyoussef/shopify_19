@@ -285,14 +285,62 @@ class ShopifyPaymobReconciliation(models.Model):
             ]
         )
 
-    def _match_by_shopify_payment_id(self):
+    def _mirror_transaction(self):
+        self.ensure_one()
+        if not self._mirror_available():
+            return self.env["paymob.sync.transaction"]
+        Mirror = self.env["paymob.sync.transaction"].sudo()
+        if self.paymob_mirror_id:
+            txn = Mirror.browse(self.paymob_mirror_id).exists()
+            if txn:
+                return txn
+        return Mirror.search(
+            [("paymob_id", "=", int(self.paymob_transaction_ref))],
+            limit=1,
+        )
+
+    def _hydrate_merchant_reference(self):
+        """Copy verified merchant ids from the mirror payload when the row is empty."""
+        self.ensure_one()
+        ref = (self.merchant_order_ref or "").strip()
+        if ref:
+            return ref
+        mirror = self._mirror_transaction()
+        candidate = (mirror.merchant_order_id or "").strip() if mirror else ""
+        if not candidate:
+            candidate = core.parse_paymob_merchant_order_id(
+                mirror.raw_json if mirror else self.raw_payload
+            )
+        if candidate:
+            self.sudo().write({"merchant_order_ref": candidate})
+            return candidate
+        return ""
+
+    def _matching_reference_candidates(self):
+        """Deterministic merchant refs used for sale-order matching (preserve case)."""
+        self.ensure_one()
+        merchant = (self.merchant_order_ref or "").strip()
+        mirror = self._mirror_transaction()
+        payload = mirror.raw_json if mirror else self.raw_payload
+        if not merchant:
+            merchant = core.parse_paymob_merchant_order_id(payload)
+        refs = []
+        for raw in (merchant,):
+            if not raw:
+                continue
+            text = str(raw).strip()
+            if text and text not in refs:
+                refs.append(text)
+        return refs
+
+    def _match_by_shopify_payment_id(self, merchant_ref=None):
         """Exact match of Paymob merchant_order_id to Shopify payment_id.
 
         Zero stored references, or more than one order, does not match.
         Amount and time are not consulted.
         """
         self.ensure_one()
-        ref = (self.merchant_order_ref or "").strip()
+        ref = (merchant_ref or self.merchant_order_ref or "").strip()
         if not ref:
             return self.env["sale.order"], "unmatched"
         duplicates = self._duplicate_merchant_orders()
@@ -330,13 +378,14 @@ class ShopifyPaymobReconciliation(models.Model):
         self.ensure_one()
         if self.sale_order_id and not (self.match_reason or "").startswith("matched:shopify_payment_id"):
             return self.sale_order_id, self.match_reason or "linked"
-        payment_order, payment_reason = self._match_by_shopify_payment_id()
+        merchant = self._hydrate_merchant_reference()
+        payment_order, payment_reason = self._match_by_shopify_payment_id(merchant_ref=merchant)
         if payment_order or payment_reason.startswith("ambiguous"):
             return payment_order, payment_reason
         if self.sale_order_id:
             return self.sale_order_id, self.match_reason or "linked"
         originals = {}
-        for raw in (self.merchant_order_ref, self.paymob_order_ref):
+        for raw in self._matching_reference_candidates():
             norm = core.normalize_order_ref(raw)
             if norm and norm not in originals:
                 originals[norm] = str(raw).strip().lstrip("#").strip()
@@ -661,6 +710,35 @@ class ShopifyPaymobReconciliation(models.Model):
             rec._reconcile()
         return True
 
+    @api.model
+    def rematch_unmatched(self, limit=0, dry_run=False):
+        """Re-run deterministic matching for historical unmatched rows (idempotent)."""
+        domain = [("sync_status", "in", ("unmatched", "ambiguous", "pending"))]
+        records = self.sudo().search(domain, order="id asc")
+        if limit:
+            records = records[: int(limit)]
+        summary = {"selected": len(records), "matched": 0, "ambiguous": 0, "still_unmatched": 0, "dry_run": dry_run}
+        for rec in records:
+            before_so = rec.sale_order_id.id
+            before_status = rec.sync_status
+            if dry_run:
+                order, reason = rec._match_sale_order()
+                if order:
+                    summary["matched"] += 1
+                elif reason.startswith("ambiguous"):
+                    summary["ambiguous"] += 1
+                else:
+                    summary["still_unmatched"] += 1
+                continue
+            rec._reconcile()
+            if rec.sale_order_id and not before_so:
+                summary["matched"] += 1
+            elif rec.sync_status == "ambiguous" and before_status != "ambiguous":
+                summary["ambiguous"] += 1
+            elif not rec.sale_order_id:
+                summary["still_unmatched"] += 1
+        return summary
+
     def action_generate_adjustments(self):
         self.mapped("adjustment_ids").filtered(
             lambda a: a.state in ("draft", "pending_config", "error")
@@ -687,10 +765,13 @@ class ShopifyPaymobReconciliation(models.Model):
             net = core.round_money(gross - fee)
         else:
             net = core.round_money(net)
+        merchant = (txn.merchant_order_id or "").strip() or core.parse_paymob_merchant_order_id(
+            txn.raw_json
+        )
         return {
             "paymob_id": txn.paymob_id,
             "paymob_order_id": txn.paymob_order_id or False,
-            "merchant_order_id": txn.merchant_order_id or False,
+            "merchant_order_id": merchant or False,
             "gross_amount": gross,
             "amount": gross,
             "fee_amount": fee,

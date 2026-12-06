@@ -39,6 +39,7 @@ from . import test_manual_cod_sync
 from . import test_d2_shopify_tax
 from . import test_paymob_safety_gate
 from . import test_paymob_partial_order_reconciliation
+from . import test_paymob_unmatched_rematch
 from . import test_stock_export_batch_safety
 from . import test_p1_order_lifecycle
 from . import test_wp1_order_uniqueness
