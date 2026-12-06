@@ -12,6 +12,9 @@ from odoo.tests.common import TransactionCase
 from ..services.fulfillment_service import ShopifyFulfillmentService
 from ..services.order_import_service import OrderImportService
 from ..services.refund_sync_service import RefundSyncService
+from odoo.addons.izone_shipping_workflow.tests.bosta_trusted import trusted_bosta_ingest
+
+from .shopify_fulfillment_test_support import set_go_live_cutoff, stamp_fulfillment
 
 
 @tagged("post_install", "-at_install", "izone_shipping_phase1")
@@ -24,6 +27,7 @@ class TestPostDeliveryPhase1(TransactionCase):
             "izone_shipping_workflow.use_transit", "True"
         )
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
+        set_go_live_cutoff(cls.env)
         cls.company = cls.env.company
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
         cls.customer_location = cls.env.ref("stock.stock_location_customers")
@@ -182,21 +186,28 @@ class TestPostDeliveryPhase1(TransactionCase):
             self.store,
             {
                 "fulfillments": [
-                    {
-                        "id": fid,
-                        "location_id": 1,
-                        "line_items": [
-                            {
-                                "variant_id": self._variant_of[product.id],
-                                "sku": product.default_code,
-                                "quantity": qty,
-                            }
-                        ],
-                    }
+                    stamp_fulfillment(
+                        {
+                            "id": fid,
+                            "location_id": 1,
+                            "line_items": [
+                                {
+                                    "variant_id": self._variant_of[product.id],
+                                    "sku": product.default_code,
+                                    "quantity": qty,
+                                }
+                            ],
+                        }
+                    )
                 ],
                 "fulfillment_status": "fulfilled",
             },
         )
+
+    def _courier_collect(self, order, key=None):
+        """Physical handover requires authenticated Bosta pickup provenance (HIGH-2)."""
+        shipment = self.env["izone.shipment"].for_order(order)
+        trusted_bosta_ingest(shipment, key or "ph1-bosta-handover-%s" % order.id)
 
     def _posta(self, order, status, key):
         return self.env["posta.cod.event"].ingest_event(
@@ -268,7 +279,7 @@ class TestPostDeliveryPhase1(TransactionCase):
         order = self._import_cod(product)
         self._handover(order, product)
         shipment = self.env["izone.shipment"].search([("sale_order_id", "=", order.id)])
-        self.assertEqual(shipment.lifecycle_state, "handed_to_courier")
+        self.assertEqual(shipment.lifecycle_state, "ready_for_bosta_pickup")
         self.assertFalse(shipment.customer_delivered)
         self.assertFalse(self.svc.trigger_invoice_on_delivery(order, self.store))
         self.assertFalse(self._posted_invoices(order))
@@ -278,6 +289,7 @@ class TestPostDeliveryPhase1(TransactionCase):
         refused_product = self._product("PH1 Refused")
         refused = self._import_cod(refused_product)
         self._handover(refused, refused_product)
+        self._courier_collect(refused, "ph1-courier-refused-%s" % refused.id)
         self._posta(refused, "refused", "ph1-refused-%s" % refused.id)
         refused_shipment = self.env["izone.shipment"].search(
             [("sale_order_id", "=", refused.id)]
@@ -289,6 +301,7 @@ class TestPostDeliveryPhase1(TransactionCase):
         unreachable_product = self._product("PH1 Unreachable")
         unreachable = self._import_cod(unreachable_product)
         self._handover(unreachable, unreachable_product)
+        self._courier_collect(unreachable, "ph1-courier-unreach-%s" % unreachable.id)
         self._posta(unreachable, "unreachable", "ph1-unreach-%s" % unreachable.id)
         unreachable_shipment = self.env["izone.shipment"].search(
             [("sale_order_id", "=", unreachable.id)]
@@ -301,6 +314,7 @@ class TestPostDeliveryPhase1(TransactionCase):
         product = self._product("PH1 PreReturn")
         order = self._import_cod(product)
         self._handover(order, product)
+        self._courier_collect(order, "ph1-courier-pre-%s" % order.id)
         self._posta(order, "returned", "ph1-pre-return-%s" % order.id)
         shipment = self.env["izone.shipment"].search([("sale_order_id", "=", order.id)])
         line = self._product_line(order, product)

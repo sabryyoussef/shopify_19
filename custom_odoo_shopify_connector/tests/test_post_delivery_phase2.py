@@ -7,6 +7,9 @@ from odoo.tests.common import TransactionCase
 from ..services.fulfillment_service import ShopifyFulfillmentService
 from ..services.order_import_service import OrderImportService
 from ..services.refund_sync_service import RefundSyncService
+from odoo.addons.izone_shipping_workflow.tests.bosta_trusted import trusted_bosta_ingest
+
+from .shopify_fulfillment_test_support import set_go_live_cutoff, stamp_fulfillment
 
 
 @tagged("post_install", "-at_install", "izone_shipping_phase2")
@@ -17,6 +20,7 @@ class TestPostDeliveryPhase2(TransactionCase):
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
         cls.env["ir.config_parameter"].sudo().set_param("izone_shipping_workflow.use_transit", "True")
         cls.env["ir.config_parameter"].sudo().set_param("shopify.auto_heal_workflow", "False")
+        set_go_live_cutoff(cls.env)
         cls.company = cls.env.company
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
         cls.customer_location = cls.env.ref("stock.stock_location_customers")
@@ -177,10 +181,18 @@ class TestPostDeliveryPhase2(TransactionCase):
             order,
             self.store,
             {
-                "fulfillments": [{"id": self._next(), "location_id": 1, "line_items": groups}],
+                "fulfillments": [
+                    stamp_fulfillment(
+                        {"id": self._next(), "location_id": 1, "line_items": groups}
+                    )
+                ],
                 "fulfillment_status": "fulfilled",
             },
         )
+
+    def _courier_collect(self, order, key=None):
+        shipment = self.env["izone.shipment"].for_order(order)
+        trusted_bosta_ingest(shipment, key or "ph2-bosta-handover-%s" % order.id)
 
     def _deliver(self, products_qty):
         order = self._import_lines(products_qty)
@@ -485,6 +497,7 @@ class TestPostDeliveryPhase2(TransactionCase):
         product = self._product("PH2 Pre")
         order = self._import_lines([(product, 1, 100.0)])
         self._handover(order)
+        self._courier_collect(order)
         self.env["izone.shipment"].apply_carrier_status(
             order, "returned", carrier="posta", event_key="ph2-pre-%s" % order.id
         )

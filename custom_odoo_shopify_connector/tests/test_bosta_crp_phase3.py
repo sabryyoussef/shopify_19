@@ -527,6 +527,7 @@ class TestBostaCrpPhase3(TestPostDeliveryPhase2):
         order = self._import_lines([(product, 1, 100.0)])
         self._stamp(order)
         self._handover(order)
+        self._courier_collect(order, "ph3-courier-pre-%s" % order.id)
         wh_before = self._qty(product, self.stock_location)
         self.env["izone.shipment"].apply_carrier_status(
             order, "returned", carrier="posta", event_key="ph3-pre-%s" % order.id
