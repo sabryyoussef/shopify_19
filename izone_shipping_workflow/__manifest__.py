@@ -1,6 +1,6 @@
 {
     "name": "iZone Shipping Workflow",
-    "version": "19.0.1.5.7",
+    "version": "19.0.1.5.8",
     "summary": "Courier/transit logistics lifecycle and stock legs (Training/UAT).",
     "license": "LGPL-3",
     "depends": ["sale_stock", "stock"],

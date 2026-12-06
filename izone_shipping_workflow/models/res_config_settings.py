@@ -32,6 +32,16 @@ class ResConfigSettings(models.TransientModel):
         config_parameter="izone_shipping_workflow.bosta_outbound_create_enabled",
         help="Leave disabled. Shopify creates Bosta deliveries; Odoo ingests status only.",
     )
+    bosta_crp_create_enabled = fields.Boolean(
+        string="Allow Bosta Customer Return Pickup (CRP) creation from Odoo",
+        config_parameter="izone_shipping_workflow.bosta_crp_create_enabled",
+        help="When enabled, operators can create type-25 CRP pickups from post-delivery returns.",
+    )
+    bosta_business_location_id = fields.Char(
+        string="Bosta business location ID",
+        config_parameter="izone_shipping_workflow.bosta_business_location_id",
+        help="Optional businessLocationId for CRP returns (Bosta return-to location).",
+    )
     bosta_outbound_state_code_map = fields.Char(
         string="Bosta outbound state code map (JSON)",
         config_parameter="izone_shipping_workflow.bosta_outbound_state_code_map",

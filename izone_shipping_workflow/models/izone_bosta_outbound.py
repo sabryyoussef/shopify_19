@@ -96,7 +96,7 @@ class IzoneBostaOutboundShipment(models.Model):
     @api.model
     def _api_client(self):
         if self._use_mock_client():
-            return bosta_api_client.MockBostaApiClient()
+            return bosta_api_client.shared_mock_client()
         api_key = (self._config_param("izone_shipping_workflow.bosta_api_key") or "").strip()
         api_base = (
             self._config_param("izone_shipping_workflow.bosta_api_base") or bosta_contract.BOSTA_API_BASE_DEFAULT

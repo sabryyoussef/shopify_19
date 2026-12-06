@@ -18,6 +18,8 @@
                         <field name="bosta_api_base"/>
                         <field name="bosta_use_mock_client"/>
                         <field name="bosta_outbound_create_enabled"/>
+                        <field name="bosta_crp_create_enabled"/>
+                        <field name="bosta_business_location_id"/>
                         <field name="bosta_outbound_state_code_map"/>
                         <field name="bosta_outbound_webhook_secret" password="True"/>
                     </setting>

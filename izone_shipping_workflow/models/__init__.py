@@ -4,6 +4,7 @@ from . import izone_return_order
 from . import izone_return_line_remediation
 from . import izone_return_remediation
 from . import izone_bosta_crp
+from . import izone_bosta_crp_shipment
 from . import stock_picking
 from . import sale_order
 from . import sale_order_line

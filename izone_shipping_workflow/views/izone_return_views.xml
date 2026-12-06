@@ -31,6 +31,12 @@
                             invisible="state not in ('picked_up', 'return_in_transit', 'partially_received')"/>
                     <button name="action_cancel" type="object" string="Cancel"
                             invisible="state not in ('requested', 'pickup_pending', 'picked_up', 'return_in_transit')"/>
+                    <button name="action_create_bosta_return_pickup" type="object"
+                            string="Create Bosta Return Pickup" class="btn-primary"
+                            invisible="not bosta_crp_can_create"/>
+                    <button name="action_retry_bosta_crp_pickup" type="object"
+                            string="Retry Bosta CRP"
+                            invisible="bosta_crp_api_state not in ('error', 'reconcile_pending')"/>
                     <button name="action_reconcile_bosta_events" type="object" string="Reconcile Bosta CRP"
                             invisible="state not in ('requested', 'pickup_pending', 'picked_up', 'return_in_transit')"/>
                     <field name="state" widget="statusbar"
@@ -49,6 +55,11 @@
                     <button name="action_complete_financial_refund" type="object" string="Complete financial refund"
                             class="btn-secondary"
                             invisible="physical_return_required or state in ('completed', 'cancelled', 'exception')"/>
+                    <div class="alert alert-danger" role="alert" invisible="not bosta_crp_last_error">
+                        <strong>Bosta CRP error:</strong>
+                        <field name="bosta_crp_last_error" readonly="1" nolabel="1" class="oe_inline"/>
+                        (<field name="bosta_crp_api_state" readonly="1" nolabel="1" class="oe_inline"/>)
+                    </div>
                     <div class="alert alert-warning" role="alert" invisible="not warehouse_receipt_pending">
                         Carrier returned the parcel to the business. Warehouse receipt is still pending.
                         Confirm the actual received quantity on each line. Bosta does not send line quantities.
@@ -73,6 +84,9 @@
                             <field name="shopify_refund_id" readonly="1"/>
                             <field name="carrier_reference"/>
                             <field name="bosta_return_tracking_number" readonly="1"/>
+                            <field name="bosta_crp_api_state" readonly="1" optional="show"/>
+                            <field name="bosta_crp_last_sync_at" readonly="1" optional="hide"/>
+                            <field name="bosta_crp_provider_ref" readonly="1" optional="hide"/>
                             <field name="business_reference" readonly="1"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="warehouse_id"/>

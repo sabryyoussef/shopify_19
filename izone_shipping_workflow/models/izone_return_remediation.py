@@ -40,6 +40,7 @@ class IzoneReturnOrderRemediation(models.Model):
             ("close_financial", "Complete financial refund"),
             ("resolve_exception", "Resolve mapping exception"),
             ("wait_carrier", "Wait for carrier events"),
+            ("create_bosta_crp", "Create Bosta return pickup"),
             ("completed", "No action"),
         ],
         compute="_compute_operational_guidance",
@@ -112,10 +113,20 @@ class IzoneReturnOrderRemediation(models.Model):
                         "%s unmatched Bosta CRP event(s) may match this order — use Reconcile Bosta CRP."
                     ) % unmatched
                 elif not order.bosta_return_tracking_number:
-                    order.next_action_code = "confirm_pickup"
-                    order.next_action_help = _(
-                        "Confirm pickup manually, or configure Bosta CRP webhook until tracking appears."
-                    )
+                    if (
+                        self.env["izone.bosta.crp.shipment"].crp_create_enabled()
+                        and order.return_classification == "physical_product"
+                    ):
+                        order.next_action_code = "create_bosta_crp"
+                        order.next_action_help = _(
+                            "Use Create Bosta Return Pickup, or Confirm Pickup manually if the carrier "
+                            "booking was created outside Odoo."
+                        )
+                    else:
+                        order.next_action_code = "confirm_pickup"
+                        order.next_action_help = _(
+                            "Confirm pickup manually, or configure Bosta CRP webhook until tracking appears."
+                        )
                     order.awaiting_warehouse = True
                 else:
                     order.next_action_code = "wait_carrier"

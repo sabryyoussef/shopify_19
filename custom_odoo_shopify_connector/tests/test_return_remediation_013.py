@@ -7,6 +7,12 @@ from .test_post_delivery_phase2 import TestPostDeliveryPhase2
 
 @tagged("post_install", "-at_install", "return_remediation_013", "izone_shipping_phase2")
 class TestReturnRemediation013(TestPostDeliveryPhase2):
+    def setUp(self):
+        super().setUp()
+        self.env["ir.config_parameter"].sudo().set_param(
+            "izone_shipping_workflow.bosta_crp_create_enabled", "False"
+        )
+
     def _canonical_order_ref(self, order):
         """Bosta canonical token (#order#) from sale order origin/name."""
         Return = self.env["izone.return.order"]
@@ -126,8 +132,9 @@ class TestReturnRemediation013(TestPostDeliveryPhase2):
         self.assertTrue(out["rows"])
 
     def test_11_ret_00135_pattern(self):
+        """RET/00135 / order 25975# scenario — unique refund id (TEST DB may seed 988656369860-LIKE)."""
         order, product, shipment = self._delivered_order("25975-LIKE")
-        ret = self._refund(order, [(product, 1)], refund_id="988656369860-LIKE")
+        ret = self._refund(order, [(product, 1)], refund_id="rem-013-11-ret-00135")
         self.assertTrue(shipment.customer_delivered)
         self.assertEqual(ret.state, "requested")
         self.assertFalse(ret.picking_ids)

@@ -119,6 +119,14 @@ class MockBostaApiClient(BostaApiClient):
         self._search_hide_refs[business_reference] = int(empty_responses)
 
     def create_delivery(self, payload):
+        payload = payload or {}
+        dtype = payload.get("deliveryType") or payload.get("type")
+        if dtype in (25, "25"):
+            if not payload.get("pickupAddress"):
+                raise BostaApiError(
+                    "CRP orders require pickupAddress (customer address).",
+                    retryable=False,
+                )
         if self.timeout_next:
             self.timeout_next = False
             raise BostaApiError("timeout", retryable=True)
@@ -178,3 +186,19 @@ class MockBostaApiClient(BostaApiClient):
         if not record:
             return
         record["state"] = {"code": state_code, "value": state_value or str(state_code)}
+
+
+_MOCK_SINGLETON = None
+
+
+def shared_mock_client():
+    """One in-memory mock per worker — matches repeated _api_client() calls."""
+    global _MOCK_SINGLETON
+    if _MOCK_SINGLETON is None:
+        _MOCK_SINGLETON = MockBostaApiClient()
+    return _MOCK_SINGLETON
+
+
+def reset_shared_mock_client():
+    global _MOCK_SINGLETON
+    _MOCK_SINGLETON = None
