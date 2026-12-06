@@ -748,6 +748,11 @@ class IzoneReturnOrder(models.Model):
             if ship_line:
                 ship_vals["product_id"] = ship_line.product_id.id
                 ship_vals["name"] = ship_line.name
+                inv_ship = invoice.invoice_line_ids.filtered(
+                    lambda inv, ship=ship_line: inv.product_id == ship.product_id
+                )[:1]
+                if inv_ship:
+                    ship_vals["tax_ids"] = [(6, 0, inv_ship.tax_ids.ids)]
             commands.append((0, 0, ship_vals))
         refund_id = self.shopify_refund_id or ""
         move_model = self.env["account.move"]
