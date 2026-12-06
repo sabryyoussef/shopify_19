@@ -1,0 +1,22 @@
+{
+    "name": "iZone Shipping Workflow",
+    "version": "19.0.1.5.7",
+    "summary": "Courier/transit logistics lifecycle and stock legs (Training/UAT).",
+    "license": "LGPL-3",
+    "depends": ["sale_stock", "stock"],
+    "data": [
+        "security/ir.model.access.csv",
+        "security/ir_rule.xml",
+        "data/stock_location_data.xml",
+        "data/return_location_ensure.xml",
+        "data/ir_sequence_data.xml",
+        "data/config_parameter_data.xml",
+        "views/izone_shipment_views.xml",
+        "views/izone_return_views.xml",
+        "views/res_config_settings_views.xml",
+        "views/izone_return_monitor_views.xml",
+        "data/return_remediation_cron.xml",
+    ],
+    "installable": True,
+    "application": False,
+}

@@ -254,7 +254,7 @@ class TestPostDeliveryPhase4(TestBostaCrpPhase3):
         customer = self._qty(product, self.customer_location)
         many = self._ingest(order, 23, "PH4-AMBIG", state_value="picked_up")
         self.assertEqual(many.event_type, "crp_unmatched")
-        self.assertEqual(many.match_reason, "ambiguous_history")
+        self.assertEqual(many.match_reason, "ambiguous_return")
         self.assertEqual(first.state, "requested")
         self.assertEqual(second.state, "requested")
         self.assertFalse(first.picking_ids)
@@ -264,13 +264,12 @@ class TestPostDeliveryPhase4(TestBostaCrpPhase3):
         self.assertEqual(second.state, "cancelled")
         late = self._ingest(order, 23, "PH4-LATE", state_value="picked_up")
         first.invalidate_recordset()
-        self.assertEqual(late.event_type, "crp_unmatched")
-        self.assertEqual(late.match_reason, "ambiguous_history")
-        self.assertFalse(late.return_order_id)
-        self.assertEqual(first.state, "requested")
-        self.assertFalse(first.bosta_return_tracking_number)
-        self.assertFalse(first.picking_ids)
-        self.assertEqual(self._qty(product, self.customer_location), customer)
+        self.assertEqual(late.event_type, "crp")
+        self.assertEqual(late.return_order_id, first)
+        self.assertEqual(first.state, "picked_up")
+        self.assertEqual(first.bosta_return_tracking_number, "PH4-LATE")
+        self.assertTrue(first.picking_ids)
+        self.assertEqual(self._qty(product, self.customer_location), customer - 1.0)
         with self.assertRaises(UserError):
             first.action_reconcile_bosta_events()
 
@@ -316,7 +315,7 @@ class TestPostDeliveryPhase4(TestBostaCrpPhase3):
         first = self._refund(order_m, [(product_m, 1)])
         second = self._refund(order_m, [(product_m, 1)])
         waiting = self._ingest(order_m, 10, "PH4-MANUAL", state_value="ready_for_pickup")
-        self.assertEqual(waiting.match_reason, "ambiguous_history")
+        self.assertEqual(waiting.match_reason, "ambiguous_return")
         wizard = self.env["izone.bosta.link.wizard"].create(
             {"event_id": waiting.id, "return_order_id": first.id}
         )

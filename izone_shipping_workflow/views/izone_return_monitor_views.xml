@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_izone_return_order_search_monitor" model="ir.ui.view">
+        <field name="name">izone.return.order.search.monitor</field>
+        <field name="model">izone.return.order</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="shopify_refund_id"/>
+                <field name="bosta_return_tracking_number"/>
+                <filter string="Requested" name="state_requested" domain="[('state','=','requested')]"/>
+                <filter string="Exceptions" name="state_exception" domain="[('state','=','exception')]"/>
+                <filter string="Awaiting warehouse" name="await_wh" domain="[('awaiting_warehouse','=',True)]"/>
+                <filter string="Awaiting accounting" name="await_acc" domain="[('awaiting_accounting','=',True)]"/>
+                <filter string="SLA breached" name="sla_breach" domain="[('sla_breached','=',True)]"/>
+                <filter string="Missing Bosta tracking" name="no_track"
+                        domain="[('physical_return_required','=',True),('bosta_return_tracking_number','=',False),('state','in',('requested','pickup_pending'))]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_izone_return_sync_log_list" model="ir.ui.view">
+        <field name="name">izone.return.sync.log.list</field>
+        <field name="model">izone.return.sync.log</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="state"/>
+                <field name="records_processed"/>
+                <field name="records_reconciled"/>
+                <field name="error_count"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_izone_return_monitor" model="ir.actions.act_window">
+        <field name="name">Return operations monitor</field>
+        <field name="res_model">izone.return.order</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_izone_return_order_search_monitor"/>
+        <field name="context">{'search_default_state_requested': 1}</field>
+    </record>
+
+    <record id="action_izone_return_sync_log" model="ir.actions.act_window">
+        <field name="name">Return Bosta sync log</field>
+        <field name="res_model">izone.return.sync.log</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <menuitem id="menu_izone_return_monitor" name="Return monitor"
+              parent="menu_izone_return_order" action="action_izone_return_monitor" sequence="5"/>
+    <menuitem id="menu_izone_return_sync_log" name="Bosta sync log"
+              parent="menu_izone_return_order" action="action_izone_return_sync_log" sequence="6"/>
+</odoo>

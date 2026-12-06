@@ -1,0 +1,43 @@
+{
+  "source": "docs.bosta.co create-delivery dropOffAddress (WP3 contract fixtures, not implementation names)",
+  "first_line_min_exclusive": 5,
+  "variants": [
+    {
+      "id": "city_name_with_district_id",
+      "partner": {
+        "street": "104 Nile Corniche",
+        "bosta_city": "Cairo",
+        "bosta_district_id": "bosta-district-id-maadi"
+      },
+      "expected_drop_off": {
+        "city": "Cairo",
+        "districtId": "bosta-district-id-maadi",
+        "firstLine": "104 Nile Corniche"
+      }
+    },
+    {
+      "id": "city_name_with_city_id_and_district_name",
+      "partner": {
+        "street": "12 Dokki Street",
+        "bosta_city": "Giza",
+        "bosta_city_id": "bosta-city-id-giza",
+        "bosta_district": "Dokki"
+      },
+      "expected_drop_off": {
+        "city": "Giza",
+        "cityId": "bosta-city-id-giza",
+        "districtName": "Dokki",
+        "firstLine": "12 Dokki Street"
+      }
+    },
+    {
+      "id": "rejects_city_code_instead_of_name",
+      "partner": {
+        "street": "104 Nile Corniche",
+        "bosta_city": "EG-01",
+        "bosta_district_id": "dist-1"
+      },
+      "expect_error": true
+    }
+  ]
+}

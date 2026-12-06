@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_izone_shipment_tree" model="ir.ui.view">
+        <field name="name">izone.shipment.list</field>
+        <field name="model">izone.shipment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="lifecycle_state"/>
+                <field name="customer_delivered"/>
+                <field name="returned_to_stock"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_izone_shipment_form" model="ir.ui.view">
+        <field name="name">izone.shipment.form</field>
+        <field name="model">izone.shipment</field>
+        <field name="arch" type="xml">
+            <form string="Shipment">
+                <sheet>
+                    <div class="oe_button_box" name="button_box"/>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="sale_order_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="transit_location_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="lifecycle_state"/>
+                            <field name="customer_delivered"/>
+                            <field name="returned_to_stock"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Handover" name="handover">
+                            <field name="handover_picking_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="state"/>
+                                    <field name="location_id"/>
+                                    <field name="location_dest_id"/>
+                                    <field name="izone_transit_handover"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Customer delivery" name="customer">
+                            <field name="customer_picking_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="state"/>
+                                    <field name="location_id"/>
+                                    <field name="location_dest_id"/>
+                                    <field name="izone_customer_leg"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Returns" name="returns">
+                            <field name="return_picking_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="state"/>
+                                    <field name="location_id"/>
+                                    <field name="location_dest_id"/>
+                                    <field name="izone_return_leg"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Events" name="events">
+                            <field name="event_ids" readonly="1">
+                                <list>
+                                    <field name="create_date"/>
+                                    <field name="carrier"/>
+                                    <field name="raw_status"/>
+                                    <field name="lifecycle_state"/>
+                                    <field name="state"/>
+                                    <field name="event_key"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_izone_shipment" model="ir.actions.act_window">
+        <field name="name">Shipment Lifecycles</field>
+        <field name="res_model">izone.shipment</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_izone_shipment" name="Shipment Lifecycles" parent="stock.menu_stock_root"
+              action="action_izone_shipment" sequence="99"/>
+</odoo>

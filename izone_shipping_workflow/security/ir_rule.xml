@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="izone_shipment_company_rule" model="ir.rule">
+        <field name="name">iZone shipment: multi-company</field>
+        <field name="model_id" ref="model_izone_shipment"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="izone_bosta_outbound_company_rule" model="ir.rule">
+        <field name="name">Bosta outbound mapping: multi-company</field>
+        <field name="model_id" ref="model_izone_bosta_outbound_shipment"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="izone_bosta_outbox_company_rule" model="ir.rule">
+        <field name="name">Bosta outbound outbox: multi-company</field>
+        <field name="model_id" ref="model_izone_bosta_outbound_outbox"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

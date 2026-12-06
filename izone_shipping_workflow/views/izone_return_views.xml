@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_izone_return_order_list" model="ir.ui.view">
+        <field name="name">izone.return.order.list</field>
+        <field name="model">izone.return.order</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="shopify_refund_id"/>
+                <field name="state"/>
+                <field name="carrier_return_state" optional="show"/>
+                <field name="warehouse_receipt_pending" optional="show"/>
+                <field name="bosta_return_tracking_number" optional="hide"/>
+                <field name="carrier_reference"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_izone_return_order_form" model="ir.ui.view">
+        <field name="name">izone.return.order.form</field>
+        <field name="model">izone.return.order</field>
+        <field name="arch" type="xml">
+            <form string="Post-delivery Return">
+                <header>
+                    <button name="action_confirm_pickup" type="object" string="Confirm Pickup"
+                            class="btn-primary"
+                            invisible="state not in ('requested', 'pickup_pending')"/>
+                    <button name="action_confirm_receipt" type="object" string="Confirm Receipt"
+                            class="btn-primary"
+                            invisible="state not in ('picked_up', 'return_in_transit', 'partially_received')"/>
+                    <button name="action_cancel" type="object" string="Cancel"
+                            invisible="state not in ('requested', 'pickup_pending', 'picked_up', 'return_in_transit')"/>
+                    <button name="action_reconcile_bosta_events" type="object" string="Reconcile Bosta CRP"
+                            invisible="state not in ('requested', 'pickup_pending', 'picked_up', 'return_in_transit')"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="requested,picked_up,return_in_transit,partially_received,warehouse_received,completed"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-info" role="alert" invisible="next_action_code == 'completed'">
+                        <strong>Next step:</strong>
+                        <field name="next_action_help" readonly="1" nolabel="1" class="oe_inline"/>
+                        (<field name="next_action_code" readonly="1" nolabel="1" class="oe_inline"/> ·
+                        <field name="days_in_state" readonly="1" nolabel="1" class="oe_inline"/> days)
+                    </div>
+                    <div class="alert alert-danger" role="alert" invisible="not sla_breached">
+                        Return exceeded SLA — expedite warehouse or carrier action.
+                    </div>
+                    <button name="action_complete_financial_refund" type="object" string="Complete financial refund"
+                            class="btn-secondary"
+                            invisible="physical_return_required or state in ('completed', 'cancelled', 'exception')"/>
+                    <div class="alert alert-warning" role="alert" invisible="not warehouse_receipt_pending">
+                        Carrier returned the parcel to the business. Warehouse receipt is still pending.
+                        Confirm the actual received quantity on each line. Bosta does not send line quantities.
+                    </div>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_pickings" type="object" class="oe_stat_button" icon="fa-truck"
+                                invisible="picking_count == 0">
+                            <field name="picking_count" widget="statinfo" string="Pickings"/>
+                        </button>
+                        <button name="action_view_credit_notes" type="object" class="oe_stat_button" icon="fa-pencil-square-o"
+                                invisible="credit_note_count == 0">
+                            <field name="credit_note_count" widget="statinfo" string="Credit Notes"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="sale_order_id" readonly="state != 'requested'"/>
+                            <field name="shopify_order_id" readonly="1"/>
+                            <field name="shopify_refund_id" readonly="1"/>
+                            <field name="carrier_reference"/>
+                            <field name="bosta_return_tracking_number" readonly="1"/>
+                            <field name="business_reference" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="warehouse_id"/>
+                            <field name="return_classification"/>
+                            <field name="physical_return_required"/>
+                            <field name="next_action_code" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="requested_at" readonly="1"/>
+                            <field name="picked_up_at" readonly="1"/>
+                            <field name="received_at" readonly="1"/>
+                            <field name="completed_at" readonly="1"/>
+                            <field name="credit_note_id" readonly="1"/>
+                            <field name="shipping_refund_amount" readonly="1"/>
+                            <field name="carrier_return_state" readonly="1"/>
+                            <field name="warehouse_receipt_pending" readonly="1"/>
+                            <field name="bosta_type_code" readonly="1"/>
+                            <field name="bosta_type" readonly="1"/>
+                            <field name="bosta_state_code" readonly="1"/>
+                            <field name="bosta_state_value" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="exception_reason" invisible="state != 'exception'"/>
+                    <notebook>
+                        <page string="Lines" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="product_id"/>
+                                    <field name="sale_order_line_id"/>
+                                    <field name="shopify_line_item_id" optional="hide"/>
+                                    <field name="qty_requested"/>
+                                    <field name="qty_picked"/>
+                                    <field name="qty_received_good"/>
+                                    <field name="qty_received_damaged"/>
+                                    <field name="qty_received" readonly="1"/>
+                                    <field name="qty_credited" readonly="1"/>
+                                    <field name="unit_price"/>
+                                    <field name="refund_amount" optional="hide"/>
+                                    <field name="restock_disposition" optional="hide"/>
+                                </list>
+                            </field>
+                            <p>
+                                Enter Good / Restock and Damaged / Do Not Restock, then click Confirm Receipt.
+                                Good quantity moves to WH/Stock. Damaged quantity moves to WH/Returns/Damaged.
+                                The credited quantity is good plus damaged. Anything not confirmed stays in Return Transit.
+                                Entering the same totals again does not move stock again.
+                            </p>
+                        </page>
+                        <page string="Events" name="events">
+                            <field name="event_ids" readonly="1">
+                                <list>
+                                    <field name="create_date"/>
+                                    <field name="event_type"/>
+                                    <field name="tracking_number"/>
+                                    <field name="bosta_state_code"/>
+                                    <field name="business_reference"/>
+                                    <field name="event_key"/>
+                                    <field name="state"/>
+                                    <field name="result_message"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_izone_return_order" model="ir.actions.act_window">
+        <field name="name">Post-delivery Returns</field>
+        <field name="res_model">izone.return.order</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_izone_return_order" name="Post-delivery Returns"
+              parent="stock.menu_stock_root" action="action_izone_return_order" sequence="100"/>
+
+    <record id="view_izone_return_event_list" model="ir.ui.view">
+        <field name="name">izone.return.event.list</field>
+        <field name="model">izone.return.event</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="create_date"/>
+                <field name="event_type"/>
+                <field name="tracking_number"/>
+                <field name="raw_business_reference"/>
+                <field name="business_reference"/>
+                <field name="bosta_type_code"/>
+                <field name="bosta_type"/>
+                <field name="bosta_state_code"/>
+                <field name="bosta_state_value"/>
+                <field name="event_timestamp"/>
+                <field name="match_reason"/>
+                <field name="return_order_id"/>
+                <field name="state"/>
+                <field name="result_message"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_izone_return_event_form" model="ir.ui.view">
+        <field name="name">izone.return.event.form</field>
+        <field name="model">izone.return.event</field>
+        <field name="arch" type="xml">
+            <form string="Return Event">
+                <header>
+                    <button name="action_open_link_wizard" type="object" string="Link to Return Order"
+                            class="btn-primary"
+                            invisible="event_type != 'crp_unmatched' or return_order_id"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="event_type"/>
+                            <field name="event_key"/>
+                            <field name="state"/>
+                            <field name="return_order_id"/>
+                            <field name="sale_order_id"/>
+                            <field name="match_reason"/>
+                            <field name="result_message"/>
+                        </group>
+                        <group>
+                            <field name="tracking_number"/>
+                            <field name="raw_business_reference"/>
+                            <field name="business_reference"/>
+                            <field name="bosta_type_code"/>
+                            <field name="bosta_type"/>
+                            <field name="bosta_state_code"/>
+                            <field name="bosta_state_value"/>
+                            <field name="bosta_timeline_value"/>
+                            <field name="event_timestamp"/>
+                            <field name="payload_hash"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="payload"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_izone_bosta_unmatched" model="ir.actions.act_window">
+        <field name="name">Unmatched Carrier Returns</field>
+        <field name="res_model">izone.return.event</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('event_type', '=', 'crp_unmatched')]</field>
+    </record>
+
+    <menuitem id="menu_izone_bosta_unmatched" name="Unmatched Carrier Returns"
+              parent="stock.menu_stock_root" action="action_izone_bosta_unmatched" sequence="101"/>
+
+    <record id="view_izone_bosta_link_wizard_form" model="ir.ui.view">
+        <field name="name">izone.bosta.link.wizard.form</field>
+        <field name="model">izone.bosta.link.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Link to Return Order">
+                <group>
+                    <group>
+                        <field name="event_id"/>
+                        <field name="tracking_number"/>
+                        <field name="raw_business_reference"/>
+                        <field name="business_reference"/>
+                        <field name="event_timestamp"/>
+                    </group>
+                    <group>
+                        <field name="bosta_type_code"/>
+                        <field name="bosta_type"/>
+                        <field name="bosta_state_code"/>
+                        <field name="bosta_state_value"/>
+                        <field name="match_reason"/>
+                        <field name="result_message"/>
+                    </group>
+                </group>
+                <group>
+                    <field name="return_order_id"/>
+                    <field name="allow_closed"/>
+                </group>
+                <footer>
+                    <button name="action_link_to_return" type="object" string="Link to Return Order" class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_order_form_izone_return" model="ir.ui.view">
+        <field name="name">sale.order.form.izone.return</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button name="action_view_izone_returns" type="object" class="oe_stat_button" icon="fa-undo"
+                        invisible="izone_return_count == 0">
+                    <field name="izone_return_count" widget="statinfo" string="Returns"/>
+                </button>
+            </div>
+        </field>
+    </record>
+</odoo>

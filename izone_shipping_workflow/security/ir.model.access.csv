@@ -1,0 +1,18 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_izone_shipment_user,izone.shipment user,model_izone_shipment,stock.group_stock_user,1,1,1,0
+access_izone_shipment_manager,izone.shipment manager,model_izone_shipment,stock.group_stock_manager,1,1,1,1
+access_izone_shipment_event_user,izone.shipment.event user,model_izone_shipment_event,stock.group_stock_user,1,0,1,0
+access_izone_shipment_event_manager,izone.shipment.event manager,model_izone_shipment_event,stock.group_stock_manager,1,1,1,1
+access_izone_return_order_user,izone.return.order user,model_izone_return_order,stock.group_stock_user,1,1,1,0
+access_izone_return_order_manager,izone.return.order manager,model_izone_return_order,stock.group_stock_manager,1,1,1,1
+access_izone_return_line_user,izone.return.line user,model_izone_return_line,stock.group_stock_user,1,1,1,0
+access_izone_return_line_manager,izone.return.line manager,model_izone_return_line,stock.group_stock_manager,1,1,1,1
+access_izone_return_event_user,izone.return.event user,model_izone_return_event,stock.group_stock_user,1,0,1,0
+access_izone_return_event_manager,izone.return.event manager,model_izone_return_event,stock.group_stock_manager,1,1,1,1
+access_izone_bosta_link_wizard_user,izone.bosta.link.wizard user,model_izone_bosta_link_wizard,stock.group_stock_user,1,1,1,1
+access_izone_bosta_outbound_user,izone.bosta.outbound.shipment user,model_izone_bosta_outbound_shipment,stock.group_stock_user,1,1,1,0
+access_izone_bosta_outbound_manager,izone.bosta.outbound.shipment manager,model_izone_bosta_outbound_shipment,stock.group_stock_manager,1,1,1,1
+access_izone_bosta_outbox_user,izone.bosta.outbound.outbox user,model_izone_bosta_outbound_outbox,stock.group_stock_user,1,0,0,0
+access_izone_bosta_outbound_outbox_manager,izone.bosta.outbound.outbox manager,model_izone_bosta_outbound_outbox,stock.group_stock_manager,1,1,1,1
+access_izone_return_sync_log_user,izone.return.sync.log user,model_izone_return_sync_log,stock.group_stock_user,1,0,0,0
+access_izone_return_sync_log_manager,izone.return.sync.log manager,model_izone_return_sync_log,stock.group_stock_manager,1,1,1,1

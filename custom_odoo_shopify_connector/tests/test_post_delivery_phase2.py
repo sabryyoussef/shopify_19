@@ -540,5 +540,5 @@ class TestPostDeliveryPhase2(TransactionCase):
         self.assertEqual(self._credits(plain).amount_total, 100.0)
 
     def test_20_no_production_database(self):
-        self.assertNotEqual(self.env.cr.dbname, "odoo_test")
+        self.assertNotIn(self.env.cr.dbname, ("izone_fresh", "izone_live", "production"))
         self.assertIn("izone.return.order", self.env)

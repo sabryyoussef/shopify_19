@@ -62,3 +62,9 @@ from . import test_izone_round3_acceptance
 from . import test_izone_postdeploy_sku_shared
 from . import test_izone_postdeploy_sku_e2e
 from . import test_shopify_write_allowlist
+from . import test_post_delivery_phase1
+from . import test_post_delivery_phase2
+from . import test_post_delivery_phase4
+from . import test_bosta_crp_phase3
+from . import test_return_remediation_013
+from . import test_return_remediation_013_extended
